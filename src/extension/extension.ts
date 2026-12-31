@@ -118,6 +118,8 @@ interface DocumentState {
   profile: MarkdownProfile;
   queue: Promise<void>;
   queueDepth: number;
+  /** Image file I/O runs apart from the edit/save queue, one job at a time. */
+  imageQueue: Promise<void>;
   readonly panels: Set<PanelSession>;
   readonly pending: Map<string, PendingEdit>;
   pendingCommand?: PendingCommand;
@@ -703,6 +705,7 @@ export class MarkdownMintEditorProvider
         profile: this.profileFor(document.uri),
         queue: Promise.resolve(),
         queueDepth: 0,
+        imageQueue: Promise.resolve(),
         panels: new Set(),
         pending: new Map(),
       };
@@ -1028,12 +1031,12 @@ export class MarkdownMintEditorProvider
           );
           return;
         case "image-import":
-          await this.enqueue(session.state, () =>
+          await this.enqueueImageImport(session, () =>
             this.handleImageImport(session, message),
           );
           return;
         case "image-import-uri":
-          await this.enqueue(session.state, () =>
+          await this.enqueueImageImport(session, () =>
             this.handleImageImportUri(session, message),
           );
           return;
@@ -1458,6 +1461,7 @@ export class MarkdownMintEditorProvider
       fs: vscode.workspace.fs,
       joinPath: (base, ...parts) => vscode.Uri.joinPath(base, ...parts),
     });
+    if (result.success) this.invalidateImportedImages(session);
     const response: HostMessage = {
       protocolVersion: PROTOCOL_VERSION,
       type: "image-import-result",
@@ -1492,6 +1496,7 @@ export class MarkdownMintEditorProvider
           Boolean(vscode.workspace.getWorkspaceFolder(uri)),
       },
     );
+    if (result.success) this.invalidateImportedImages(session);
     const response: HostMessage = {
       protocolVersion: PROTOCOL_VERSION,
       type: "image-import-result",
@@ -1501,6 +1506,13 @@ export class MarkdownMintEditorProvider
         : { success: false, message: result.message.slice(0, 1_024) }),
     };
     this.post(session, response);
+  }
+
+  /** workspace.fs writes raise no VS Code file event, so refresh explicitly. */
+  private invalidateImportedImages(session: PanelSession): void {
+    this.workspaceFileSearch.invalidate(
+      vscode.Uri.joinPath(session.state.uri, "..", "images"),
+    );
   }
 
   private notifyUser(message: UserNotificationMessage): void {
@@ -2774,6 +2786,24 @@ export class MarkdownMintEditorProvider
   <script nonce="${nonce}" src="${escapeAttribute(scriptUri.toString())}"></script>
 </body>
 </html>`;
+  }
+
+  /**
+   * Keep dropped images in order without making edits, acknowledgements, or
+   * saves wait for a slow file provider. The webview inserts the image through
+   * a normal edit after the result arrives, so the job never touches the
+   * document. A job that has not started is dropped once its panel is closed.
+   */
+  private enqueueImageImport(
+    session: PanelSession,
+    task: () => Promise<void>,
+  ): Promise<void> {
+    const { state } = session;
+    const next = state.imageQueue.then(async () => {
+      if (this.sessions.get(session.panel) === session) await task();
+    });
+    state.imageQueue = next.catch(() => undefined);
+    return next;
   }
 
   private enqueue<T>(state: DocumentState, task: () => Promise<T>): Promise<T> {

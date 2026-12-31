@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.7
+
+- Keep edit synchronization, acknowledgements, and saves responsive while image
+  files are being imported from or to a slow file provider. Images dropped
+  together are still inserted in order.
+- Refresh file, image, and directory suggestions as soon as files are created,
+  deleted, or renamed outside VS Code or imported by Markdown Mint, keeping the
+  five-second refresh as a fallback. Late results from an older scan can no
+  longer discard the newer one.
+- Document the Shift key for image drag-and-drop, the browser needed for PDF
+  export, and optional Copilot suggestions, and bring all README translations
+  up to date.
+
 ## 0.9.6
 
 - Move release validation and publication to standard GitHub-hosted Ubuntu

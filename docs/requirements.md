@@ -1013,11 +1013,22 @@ conditional sibling clauses, are excluded. Create, delete, rename,
 workspace-folder, and `files.exclude` changes invalidate discovery and its
 indexes.
 
-Cached workspace discovery is reused for 5 seconds. VS Code file operations and
-configuration changes still invalidate it immediately; filesystem changes made
-outside VS Code become visible on the next search after the cache expires. This
-avoids a recursive filesystem scan on each keystroke and works through the
-workspace file provider for local, remote, and virtual workspaces.
+The first search or warm-up of a workspace folder also registers a create/delete
+filesystem watcher for it. An event from another application, or a successful
+Mint image import, marks only the workspace folders containing that path dirty;
+it never starts a scan itself, and the next search rebuilds discovery once.
+Content changes and events below hidden or excluded paths are ignored. A
+discovery that started before an invalidation cannot replace or discard the
+newer cache. Watchers are released when workspace folders change or the
+extension is disposed.
+
+Cached workspace discovery is reused for at most 5 seconds, which remains the
+fallback for paths in `files.watcherExclude`, providers that cannot watch, and
+missed events. This avoids a recursive filesystem scan on each keystroke and
+works through the workspace file provider for local, remote, and virtual
+workspaces. The unit suite covers invalidation, stale discoveries, and disposal;
+the Extension Host acceptance creates and deletes a file through Node with the
+timed refresh disabled. Remote and virtual workspace watching is not verified.
 
 The focused unit and Chromium regressions cover state transitions, stale
 responses, active-row DOM reuse, warm-up sharing, flat styling, three entry
@@ -1076,6 +1087,14 @@ unchanged and use the existing VS Code error notification route. SVG is kept
 as an external image resource; its XML is never injected into the Webview DOM,
 and no new SVG data URI source is accepted.
 
+Image reads and writes run in their own queue per document, one image at a time
+in drop order, so a slow file provider does not delay edit synchronization,
+acknowledgements, or saves. A save finished while an image is pending does not
+include it; inserting the image later is a normal new edit. When the panel is
+closed, imports that have not started are dropped. File I/O that already started
+cannot be cancelled, so it still finishes its temporary-file cleanup, but its
+result is not applied to another editor.
+
 Each imported file receives an independent request id. Its pending drop
 position is held as a point anchor in a ProseMirror plugin state and widget
 decoration; every transaction maps that position with an association toward
@@ -1095,7 +1114,7 @@ and write failures, one-write collision retries, zero-byte and generic-MIME
 correlated failures, non-image fall-through, invalid code-block preflight,
 mapped positions, destructive pending-anchor edits, multiple-file order,
 failure cleanup, serializer round trips, and temporary-state
-non-serialization. The final unit suite passed 820 tests across 38 files; the
+non-serialization. At 0.2.0, the unit suite passed 820 tests across 38 files; the
 browser block suite also passed all five required
 fixtures (`common-test.md`, `github-test.md`, `github-test-class-B.md`,
 `gitlab-test.md`, and `gitlab-test-class-B.md`) on Rich, dedicated preview, and
@@ -2400,12 +2419,12 @@ response.
 
 ## Explicit limits
 
-Paste/drop image asset copying is optional follow-up work. Native IME and visual
+Dropped images are copied beside the document; copying pasted image data is not
+implemented. Native IME and visual
 geometry require a manual check in a real editor window. Project formatter-file
 resolution targets local `file:` documents in the desktop Extension Host;
 Remote and Web workspace URI schemes are outside this scaffold. The acceptance
 runner uses a copied fixture under a temporary workspace and never mutates the
 user's working files.
 
-The publisher id is the local-development placeholder
-`markdown-mint-local`; it is not a Marketplace ownership claim.
+The Marketplace publisher id is `masa-ryu`.

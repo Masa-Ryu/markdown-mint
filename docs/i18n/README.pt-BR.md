@@ -32,6 +32,8 @@ O Markdown Mint oferece suporte aos recursos de Markdown disponibilizados por pl
 
 Com o **GitHub Mode** (modo GitHub), você pode usar recursos específicos do GitHub, como **Alerts** (alertas) e **diagramas Mermaid**, diretamente no editor visual.
 
+Nos modos GitHub e GitLab, escolha entre 13 modelos do Mermaid e edite o código ao lado de uma pré-visualização ao vivo.
+
 ![Demonstração dos recursos específicos de cada plataforma](../media/platform-specific-demo.gif)
 
 ## Mais recursos integrados
@@ -42,9 +44,13 @@ O Markdown Mint inclui ferramentas adicionais para trabalhar com documentos Mark
 
 ✅Copie células do Excel ou do Google Sheets e cole-as diretamente em uma tabela Markdown.
 
-✅Arraste e solte imagens de fora do VS Code para inseri-las no documento.
+✅Insira imagens arrastando-as do Finder, do Explorador de Arquivos do Windows ou do Explorer do VS Code enquanto mantém a tecla **Shift** pressionada.
 
 ✅Crie referências a imagens, URLs e links internos rapidamente com sugestões automáticas e pesquisa.
+
+✅Exporte o documento atual como HTML independente ou PDF A4. A exportação para PDF usa uma instalação existente do Chrome, Edge ou Chromium.
+
+✅Receba sugestões opcionais do GitHub Copilot para texto, blocos de código e Mermaid e pressione **Tab** para aceitá-las. Elas só funcionam depois de ativadas, enviam ao Copilot o texto próximo ao cursor e podem consumir sua cota do Copilot. Exigem o VS Code 1.91 ou posterior.
 
 ## Markdown continua sendo Markdown
 

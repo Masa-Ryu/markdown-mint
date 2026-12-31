@@ -32,6 +32,8 @@ Markdown Mint obsługuje funkcje Markdown udostępniane przez platformy takie ja
 
 W **GitHub Mode** (trybie GitHub) możesz używać funkcji charakterystycznych dla GitHub, takich jak **Alerts** (bloki informacyjne) i **diagramy Mermaid**, bezpośrednio w edytorze wizualnym.
 
+W trybach GitHub i GitLab możesz wybrać jeden z 13 szablonów Mermaid i edytować kod obok podglądu na żywo.
+
 ![Demonstracja funkcji charakterystycznych dla platform](../media/platform-specific-demo.gif)
 
 ## Więcej wbudowanych funkcji
@@ -42,9 +44,13 @@ Markdown Mint zawiera dodatkowe narzędzia przydatne w codziennej pracy z dokume
 
 ✅Kopiuj komórki z Excel lub Google Sheets i wklejaj je bezpośrednio do tabeli Markdown.
 
-✅Przeciągaj i upuszczaj obrazy spoza VS Code, aby wstawiać je do dokumentu.
+✅Wstawiaj obrazy, przeciągając je z Findera, Eksploratora Windows lub Eksploratora VS Code z wciśniętym klawiszem **Shift**.
 
 ✅Szybko twórz odwołania do obrazów, adresy URL i linki wewnętrzne dzięki automatycznym podpowiedziom i wyszukiwaniu.
+
+✅Eksportuj bieżący dokument jako samodzielny plik HTML lub PDF w formacie A4. Eksport do PDF korzysta z zainstalowanej przeglądarki Chrome, Edge lub Chromium.
+
+✅Korzystaj z opcjonalnych sugestii GitHub Copilot dla tekstu, bloków kodu i Mermaid, akceptując je klawiszem **Tab**. Działają dopiero po włączeniu, wysyłają do Copilota tekst wokół kursora i mogą zużywać limit Copilota. Wymagają VS Code 1.91 lub nowszego.
 
 ## Markdown pozostaje Markdown
 

@@ -24,6 +24,11 @@ interface WorkspaceFileExcludePattern {
   readonly when?: string;
 }
 
+interface WatchedWorkspaceRoot {
+  readonly folder: vscode.WorkspaceFolder;
+  readonly watcher?: vscode.Disposable;
+}
+
 interface WorkspaceDirectoryScanResult {
   readonly directories: readonly vscode.Uri[];
   readonly siblingNamesByParent: ReadonlyMap<string, ReadonlySet<string>>;
@@ -33,8 +38,9 @@ interface WorkspaceDirectoryScanResult {
  * Host-side adapter for workspace discovery. VS Code owns the filesystem
  * lookup and applies files.exclude when findFiles is called without an
  * explicit exclude glob. Results are cached per workspace folder and scheme;
- * a second keystroke reranks the prepared index, and a five-second refresh
- * lets later searches observe filesystem changes outside VS Code.
+ * a second keystroke reranks the prepared index. Create/delete watchers mark a
+ * searched workspace dirty when files change outside VS Code, and a
+ * five-second refresh covers providers and paths that cannot be watched.
  */
 export class WorkspaceFileSearchHost implements vscode.Disposable {
   private readonly search = new RankedWorkspaceFileSearch();
@@ -61,9 +67,15 @@ export class WorkspaceFileSearchHost implements vscode.Disposable {
   private readonly fileCacheCreatedAt = new Map<string, number>();
   private readonly directoryCacheCreatedAt = new Map<string, number>();
   private readonly warmupCache = new Map<string, Promise<void>>();
+  /** Identifies one cache generation, so a late failure cannot drop a newer one. */
+  private readonly cacheTokens = new Map<string, object>();
+  private readonly roots = new Map<string, WatchedWorkspaceRoot>();
   private readonly disposables: vscode.Disposable[];
+  private disposed = false;
 
-  public constructor() {
+  public constructor(
+    private readonly cacheTtlMs = WORKSPACE_FILE_SEARCH_CACHE_TTL_MS,
+  ) {
     const workspace = vscode.workspace as typeof vscode.workspace &
       Partial<{
         onDidCreateFiles: (listener: () => void) => vscode.Disposable;
@@ -77,7 +89,11 @@ export class WorkspaceFileSearchHost implements vscode.Disposable {
       workspace.onDidCreateFiles?.(() => this.clear()),
       workspace.onDidDeleteFiles?.(() => this.clear()),
       workspace.onDidRenameFiles?.(() => this.clear()),
-      workspace.onDidChangeWorkspaceFolders?.(() => this.clear()),
+      workspace.onDidChangeWorkspaceFolders?.(() => {
+        // Watchers are recreated by the next search of a remaining folder.
+        this.disposeRoots();
+        this.clear();
+      }),
       workspace.onDidChangeConfiguration?.((event) => {
         if (event.affectsConfiguration("files.exclude")) this.clear();
       }),
@@ -92,9 +108,12 @@ export class WorkspaceFileSearchHost implements vscode.Disposable {
     query: string,
     filter: WorkspaceFileSearchFilter,
   ): Promise<WorkspaceFileCandidate[]> {
-    if (!workspaceFolder || !isWorkspaceFileSearchQuery(query)) return [];
+    if (this.disposed || !workspaceFolder || !isWorkspaceFileSearchQuery(query))
+      return [];
     const key = workspaceFolder.uri.toString(true);
+    this.watchRoot(workspaceFolder);
     this.refreshWorkspaceCacheIfExpired(key);
+    const token = this.cacheToken(key);
     try {
       const index =
         filter === "image"
@@ -112,7 +131,7 @@ export class WorkspaceFileSearchHost implements vscode.Disposable {
       // File providers can disappear while a remote workspace reconnects. An
       // empty result keeps the dialog usable without turning lookup failures
       // into document edits or noisy notifications.
-      this.clearWorkspaceCache(key);
+      this.clearFailedCache(key, token);
       return [];
     }
   }
@@ -126,26 +145,36 @@ export class WorkspaceFileSearchHost implements vscode.Disposable {
     documentUri: vscode.Uri,
     workspaceFolder: vscode.WorkspaceFolder | undefined,
   ): Promise<void> {
-    if (!workspaceFolder) return Promise.resolve();
+    if (this.disposed || !workspaceFolder) return Promise.resolve();
     const workspaceKey = workspaceFolder.uri.toString(true);
+    this.watchRoot(workspaceFolder);
     this.refreshWorkspaceCacheIfExpired(workspaceKey);
+    const token = this.cacheToken(workspaceKey);
     const indexKey = this.indexKey(documentUri, workspaceFolder);
     const cached = this.warmupCache.get(indexKey);
     if (cached) return cached;
 
     const warmup = this.getOrCreateFileIndex(documentUri, workspaceFolder).then(
       () => undefined,
-      () => {
-        this.clearWorkspaceCache(workspaceKey);
-        if (this.warmupCache.get(indexKey) === warmup)
-          this.warmupCache.delete(indexKey);
-      },
+      () => this.clearFailedCache(workspaceKey, token),
     );
     this.warmupCache.set(indexKey, warmup);
     return warmup;
   }
 
+  /**
+   * Mark the searched workspaces containing this resource dirty. Nothing is
+   * scanned here; the next search or warm-up rebuilds the discovery once.
+   */
+  public invalidate(resource: vscode.Uri): void {
+    for (const [key, { folder }] of this.roots) {
+      if (workspaceRelativeUriPath(folder.uri, resource) !== undefined)
+        this.clearWorkspaceCache(key);
+    }
+  }
+
   public clear(): void {
+    this.cacheTokens.clear();
     this.fileCache.clear();
     this.directoryCache.clear();
     this.fileIndexCache.clear();
@@ -157,8 +186,83 @@ export class WorkspaceFileSearchHost implements vscode.Disposable {
   }
 
   public dispose(): void {
+    this.disposed = true;
     for (const disposable of this.disposables.splice(0)) disposable.dispose();
+    this.disposeRoots();
     this.clear();
+  }
+
+  private watchRoot(folder: vscode.WorkspaceFolder): void {
+    const key = folder.uri.toString(true);
+    if (this.roots.has(key)) return;
+    let watcher: vscode.FileSystemWatcher | undefined;
+    try {
+      // Content changes cannot affect the path list, so they are ignored.
+      watcher = vscode.workspace.createFileSystemWatcher?.(
+        new vscode.RelativePattern(folder, "**/*"),
+        false,
+        true,
+        false,
+      );
+    } catch {
+      // Providers without watch support keep the time-based refresh.
+    }
+    if (!watcher) {
+      this.roots.set(key, { folder });
+      return;
+    }
+    const onChange = (uri: vscode.Uri): void =>
+      this.onExternalChange(key, folder, uri);
+    const disposables = [
+      watcher,
+      watcher.onDidCreate(onChange),
+      watcher.onDidDelete(onChange),
+    ];
+    this.roots.set(key, {
+      folder,
+      watcher: {
+        dispose: () => {
+          for (const disposable of disposables) disposable.dispose();
+        },
+      },
+    });
+  }
+
+  private onExternalChange(
+    key: string,
+    folder: vscode.WorkspaceFolder,
+    uri: vscode.Uri,
+  ): void {
+    // An event burst only does work until the first relevant path clears it.
+    if (!this.cacheTokens.has(key)) return;
+    const relativePath = workspaceRelativeUriPath(folder.uri, uri);
+    // Hidden paths never become candidates. Ignoring them keeps package
+    // installs and Git operations from forcing a rescan on every keystroke.
+    if (
+      relativePath !== undefined &&
+      isExcludedDirectoryPath(relativePath, this.getFileExcludePatterns(folder))
+    )
+      return;
+    this.clearWorkspaceCache(key);
+  }
+
+  private disposeRoots(): void {
+    for (const { watcher } of this.roots.values()) watcher?.dispose();
+    this.roots.clear();
+  }
+
+  private cacheToken(workspaceKey: string): object {
+    let token = this.cacheTokens.get(workspaceKey);
+    if (!token) {
+      token = {};
+      this.cacheTokens.set(workspaceKey, token);
+    }
+    return token;
+  }
+
+  private clearFailedCache(workspaceKey: string, token: object): void {
+    if (this.cacheTokens.get(workspaceKey) === token)
+      this.clearWorkspaceCache(workspaceKey);
   }
 
   private discoverFiles(
@@ -212,15 +316,16 @@ export class WorkspaceFileSearchHost implements vscode.Disposable {
     const now = Date.now();
     const fileCacheIsExpired =
       now - (this.fileCacheCreatedAt.get(workspaceKey) ?? now) >=
-      WORKSPACE_FILE_SEARCH_CACHE_TTL_MS;
+      this.cacheTtlMs;
     const directoryCacheIsExpired =
       now - (this.directoryCacheCreatedAt.get(workspaceKey) ?? now) >=
-      WORKSPACE_FILE_SEARCH_CACHE_TTL_MS;
+      this.cacheTtlMs;
     if (fileCacheIsExpired || directoryCacheIsExpired)
       this.clearWorkspaceCache(workspaceKey);
   }
 
   private clearWorkspaceCache(workspaceKey: string): void {
+    this.cacheTokens.delete(workspaceKey);
     this.fileCache.delete(workspaceKey);
     this.directoryCache.delete(workspaceKey);
     this.excludeCache.delete(workspaceKey);

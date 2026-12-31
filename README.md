@@ -54,11 +54,13 @@ Markdown Mint includes additional tools for working with real-world Markdown doc
 
 ✅Copy cells from Excel or Google Sheets and paste them directly into a Markdown table\.
 
-✅Drag and drop images from outside VS Code to insert them into your document\.
+✅Insert images by dragging them in from Finder, Windows Explorer, or the VS Code Explorer while holding **Shift**\.
 
 ✅Quickly create image references, URLs, and internal links with automatic suggestions and search\.
 
-✅Export Markdown as standalone HTML or A4 PDF from the current document\.
+✅Export Markdown as standalone HTML or A4 PDF from the current document\. PDF export uses an installed Chrome, Edge, or Chromium\.
+
+✅Get optional GitHub Copilot suggestions for prose, code blocks, and Mermaid, and press **Tab** to accept them\. Suggestions start only after you enable them, send text around the cursor to Copilot, and may consume Copilot usage\. They require VS Code 1\.91 or later\.
 
 ## Markdown stays Markdown
 

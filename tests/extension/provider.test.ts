@@ -475,6 +475,16 @@ const vscode = vi.hoisted(() => {
       async writeFile(uri: Uri, contents: Uint8Array): Promise<void> {
         exportWrites.push({ uri, contents });
       },
+      async createDirectory(): Promise<void> {},
+      async delete(uri: Uri): Promise<void> {
+        if (!existingFiles.delete(uri.fsPath))
+          throw Object.assign(new Error("missing"), { code: "FileNotFound" });
+      },
+      async rename(_source: Uri, target: Uri): Promise<void> {
+        if (existingFiles.has(target.fsPath))
+          throw Object.assign(new Error("exists"), { code: "FileExists" });
+        existingFiles.add(target.fsPath);
+      },
       async stat(uri: Uri): Promise<unknown> {
         const errorCode = statErrors.get(uri.fsPath);
         if (errorCode) {
@@ -1636,6 +1646,219 @@ describe("MarkdownMintEditorProvider", () => {
       provider.dispose();
     },
   );
+
+  describe("while image file I/O is pending", () => {
+    const start = async () => {
+      vscode.__state.reset();
+      vscode.__state.workspaceFolder = {
+        uri: vscode.Uri.file("/workspace"),
+        name: "workspace",
+        index: 0,
+      };
+      const { panel, document } = vscode.__state;
+      const provider = new MarkdownMintEditorProvider(context() as never);
+      await provider.resolveCustomTextEditor(
+        document as never,
+        panel as never,
+        {} as never,
+      );
+      panel.webview.receive({ protocolVersion: 1, type: "ready" });
+      return { panel, document, provider };
+    };
+    const dropImage = (
+      panel: typeof vscode.__state.panel,
+      name: string,
+    ): void =>
+      panel.webview.receive({
+        protocolVersion: 1,
+        type: "image-import",
+        requestId: `image:${name}`,
+        fileName: `${name}.png`,
+        mimeType: "image/png",
+        base64: "AA==",
+      });
+    const importResults = (panel: typeof vscode.__state.panel) =>
+      panel.webview.messages.flatMap((message) =>
+        isHostMessage(message) && message.type === "image-import-result"
+          ? [message]
+          : [],
+      );
+
+    it.each([
+      ["image-import", "writeFile"],
+      ["image-import-uri", "readFile"],
+    ] as const)(
+      "acknowledges edits and saves before a held %s %s",
+      async (type, operation) => {
+        const { panel, document, provider } = await start();
+        const gate = deferred<Uint8Array>();
+        const io = vi
+          .spyOn(vscode.workspace.fs, operation)
+          .mockImplementation((() => gate.promise) as never);
+        try {
+          if (type === "image-import") dropImage(panel, "held");
+          else {
+            vscode.__state.existingFiles.add("/workspace/source/held.png");
+            panel.webview.receive({
+              protocolVersion: 1,
+              type,
+              requestId: "image:held",
+              resourceUri: "file:///workspace/source/held.png",
+            });
+          }
+          await waitForCondition(
+            () => io.mock.calls.length === 1,
+            "held image I/O",
+          );
+          panel.webview.receive({
+            protocolVersion: 1,
+            type: "edit",
+            baseVersion: 1,
+            operationId: "edit-during-image",
+            markdown: "# Edited",
+          });
+          await waitForCondition(
+            () =>
+              panel.webview.messages.some(
+                (message) =>
+                  isHostMessage(message) &&
+                  message.type === "document" &&
+                  message.reason === "ack" &&
+                  message.operationId === "edit-during-image",
+              ),
+            "edit acknowledgement",
+          );
+          panel.webview.receive({
+            protocolVersion: 1,
+            type: "save",
+            baseVersion: document.version,
+            operationId: "save-during-image",
+          });
+          await waitForCondition(
+            () =>
+              panel.webview.messages.some(
+                (message) =>
+                  isHostMessage(message) &&
+                  message.type === "save-result" &&
+                  message.operationId === "save-during-image" &&
+                  message.saved,
+              ),
+            "save result",
+          );
+          expect(document.getText()).toBe("# Edited");
+          expect(document.isDirty).toBe(false);
+          expect(importResults(panel)).toEqual([]);
+
+          gate.resolve(new Uint8Array([1]));
+          await waitForCondition(
+            () => importResults(panel).length === 1,
+            "image result",
+          );
+          expect(importResults(panel)[0]).toMatchObject({
+            requestId: "image:held",
+            success: true,
+            relativePath: "./images/held.png",
+          });
+          expect(document.isDirty).toBe(false);
+        } finally {
+          io.mockRestore();
+          provider.dispose();
+        }
+      },
+    );
+
+    it("runs images one at a time in order and continues after a failure", async () => {
+      const { panel, provider } = await start();
+      const first = deferred<void>();
+      const io = vi
+        .spyOn(vscode.workspace.fs, "writeFile")
+        .mockImplementationOnce(async () => {
+          await first.promise;
+          throw new Error("disk full");
+        });
+      try {
+        dropImage(panel, "a");
+        dropImage(panel, "b");
+        await waitForCondition(() => io.mock.calls.length === 1, "first write");
+        await flush();
+        expect(io).toHaveBeenCalledTimes(1);
+        first.resolve(undefined);
+        await waitForCondition(
+          () => importResults(panel).length === 2,
+          "both image results",
+        );
+        expect(
+          importResults(panel).map((result) => [
+            result.requestId,
+            result.success,
+          ]),
+        ).toEqual([
+          ["image:a", false],
+          ["image:b", true],
+        ]);
+      } finally {
+        io.mockRestore();
+        provider.dispose();
+      }
+    });
+
+    it("drops unstarted images and late results after the panel closes", async () => {
+      const { panel, provider } = await start();
+      const gate = deferred<void>();
+      const io = vi
+        .spyOn(vscode.workspace.fs, "writeFile")
+        .mockImplementation(() => gate.promise);
+      try {
+        dropImage(panel, "a");
+        dropImage(panel, "b");
+        await waitForCondition(() => io.mock.calls.length === 1, "first write");
+        panel.dispose();
+        expect(stateCount(provider)).toBe(0);
+        gate.resolve(undefined);
+        await flush();
+        await flush();
+        expect(io).toHaveBeenCalledTimes(1);
+        expect(importResults(panel)).toEqual([]);
+      } finally {
+        io.mockRestore();
+        provider.dispose();
+      }
+    });
+
+    it("offers an imported image to the next search without a file event", async () => {
+      const { panel, provider } = await start();
+      const searchFor = async (requestId: string): Promise<string[]> => {
+        panel.webview.receive({
+          protocolVersion: 1,
+          type: "workspace-file-search",
+          requestId,
+          query: "fresh",
+          filter: "image",
+        });
+        const find = () =>
+          panel.webview.messages.find(
+            (message) =>
+              isHostMessage(message) &&
+              message.type === "workspace-file-search-result" &&
+              message.requestId === requestId,
+          );
+        await waitForCondition(() => Boolean(find()), requestId);
+        const result = find();
+        return isHostMessage(result) &&
+          result.type === "workspace-file-search-result"
+          ? result.candidates.map((candidate) => candidate.relativePath)
+          : [];
+      };
+      expect(await searchFor("search:before")).toEqual([]);
+      dropImage(panel, "fresh");
+      await waitForCondition(
+        () => importResults(panel).length === 1,
+        "image result",
+      );
+      expect(await searchFor("search:after")).toEqual(["./images/fresh.png"]);
+      provider.dispose();
+    });
+  });
 
   it("does not create a Mint suggestions StatusBarItem", () => {
     vscode.__state.reset();
