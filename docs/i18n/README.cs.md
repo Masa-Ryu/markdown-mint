@@ -32,6 +32,8 @@ Markdown Mint podporuje funkce Markdownu poskytované platformami jako GitHub a 
 
 V **GitHub Mode** (režimu GitHub) můžete přímo ve vizuálním editoru používat funkce specifické pro GitHub, například **Alerts** (bloky upozornění) a **diagramy Mermaid**.
 
+V režimech GitHub a GitLab můžete vybírat ze 13 šablon Mermaid a upravovat kód vedle živého náhledu.
+
 ![Ukázka funkcí specifických pro platformy](../media/platform-specific-demo.gif)
 
 ## Další vestavěné funkce
@@ -42,9 +44,13 @@ Markdown Mint obsahuje další nástroje pro každodenní práci s dokumenty Mar
 
 ✅Zkopírujte buňky z Excelu nebo Google Sheets a vložte je přímo do tabulky Markdown.
 
-✅Přetáhněte obrázky z prostředí mimo VS Code a vložte je tak do dokumentu.
+✅Vkládejte obrázky přetažením z Finderu, Průzkumníka Windows nebo Průzkumníka VS Code se stisknutou klávesou **Shift**.
 
 ✅Pomocí automatických návrhů a vyhledávání rychle vytvářejte odkazy na obrázky, adresy URL a interní odkazy.
+
+✅Exportujte aktuální dokument jako samostatné HTML nebo PDF ve formátu A4. Export do PDF používá nainstalovaný prohlížeč Chrome, Edge nebo Chromium.
+
+✅Využijte volitelné návrhy GitHub Copilot pro text, bloky kódu a Mermaid a přijměte je klávesou **Tab**. Fungují až po zapnutí, odesílají do Copilotu text v okolí kurzoru a mohou čerpat vaši kvótu Copilotu. Vyžadují VS Code 1.91 nebo novější.
 
 ## Markdown zůstává Markdownem
 

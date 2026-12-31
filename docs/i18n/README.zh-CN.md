@@ -32,6 +32,8 @@ Markdown Mint 支持 GitHub、GitLab 等平台提供的 Markdown 功能。
 
 在 **GitHub Mode**（GitHub 模式）下，你可以直接在可视化编辑器中使用 **Alerts**（提示块）和 **Mermaid 图表**等 GitHub 专属功能。
 
+在 GitHub 和 GitLab 模式下，可以从 13 个 Mermaid 模板中选择，并在实时预览旁编辑代码。
+
 ![平台专属功能演示](../media/platform-specific-demo.gif)
 
 ## 更多内置功能
@@ -42,9 +44,13 @@ Markdown Mint 还提供了适用于实际 Markdown 文档编辑的工具：
 
 ✅从 Excel 或 Google Sheets 复制单元格，直接粘贴到 Markdown 表格中。
 
-✅将 VS Code 外部的图片拖放到文档中，即可插入图片。
+✅按住 **Shift** 键，从访达、Windows 文件资源管理器或 VS Code 资源管理器拖入图片，即可将其插入文档。
 
 ✅借助自动建议和搜索，快速创建图片引用、URL 和内部链接。
+
+✅将当前文档导出为独立的 HTML 或 A4 PDF。导出 PDF 需要已安装的 Chrome、Edge 或 Chromium。
+
+✅可选用 GitHub Copilot 为正文、代码块和 Mermaid 提供建议，按 **Tab** 键采纳。建议仅在您启用后才会运行，会将光标附近的文本发送给 Copilot，并可能消耗 Copilot 用量。需要 VS Code 1.91 或更高版本。
 
 ## Markdown 始终是 Markdown
 

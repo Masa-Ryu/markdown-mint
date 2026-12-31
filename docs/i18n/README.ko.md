@@ -32,6 +32,8 @@ Markdown Mint는 GitHub, GitLab 등의 플랫폼에서 제공하는 Markdown 기
 
 **GitHub Mode**(GitHub 모드)에서는 **Alerts**(알림 블록)와 **Mermaid 다이어그램** 같은 GitHub 전용 기능을 시각적 편집기에서 직접 사용할 수 있습니다.
 
+GitHub 및 GitLab 모드에서는 13가지 Mermaid 템플릿 중에서 선택하고 실시간 미리보기 옆에서 코드를 편집할 수 있습니다.
+
 ![플랫폼별 기능 데모](../media/platform-specific-demo.gif)
 
 ## 더 다양한 기본 기능
@@ -42,9 +44,13 @@ Markdown Mint에는 실제 Markdown 문서 작업에 유용한 도구도 포함�
 
 ✅Excel이나 Google Sheets에서 셀을 복사하여 Markdown 표에 바로 붙여넣으세요.
 
-✅VS Code 외부의 이미지를 드래그 앤 드롭하여 문서에 삽입하세요.
+✅**Shift** 키를 누른 채 Finder, Windows 파일 탐색기 또는 VS Code 탐색기에서 이미지를 끌어다 놓아 문서에 삽입할 수 있습니다.
 
 ✅자동 제안과 검색으로 이미지 참조, URL, 내부 링크를 빠르게 만드세요.
+
+✅현재 문서를 독립 실행형 HTML 또는 A4 PDF로 내보낼 수 있습니다. PDF 내보내기에는 설치된 Chrome, Edge 또는 Chromium을 사용합니다.
+
+✅본문, 코드 블록, Mermaid에서 GitHub Copilot 제안을 선택적으로 사용하고 **Tab** 키로 적용할 수 있습니다. 제안은 사용자가 활성화한 후에만 작동하고, 커서 주변의 텍스트를 Copilot에 전송하며, Copilot 사용량을 소모할 수 있습니다. VS Code 1.91 이상이 필요합니다.
 
 ## Markdown은 Markdown 그대로
 

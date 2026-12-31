@@ -32,6 +32,8 @@ Markdown Mint, GitHub ve GitLab gibi platformların sunduğu Markdown özellikle
 
 **GitHub Mode** (GitHub modu) ile **Alerts** (uyarı blokları) ve **Mermaid diyagramları** gibi GitHub'a özgü özellikleri doğrudan görsel editörde kullanabilirsiniz.
 
+GitHub ve GitLab modlarında 13 Mermaid şablonu arasından seçim yapabilir ve kodu canlı önizlemenin yanında düzenleyebilirsiniz.
+
 ![Platforma özgü özelliklerin gösterimi](../media/platform-specific-demo.gif)
 
 ## Daha fazla yerleşik özellik
@@ -42,9 +44,13 @@ Markdown Mint, günlük kullanımda Markdown belgeleriyle çalışmak için ek a
 
 ✅Excel veya Google Sheets'ten hücreleri kopyalayın ve doğrudan bir Markdown tablosuna yapıştırın.
 
-✅VS Code dışındaki görselleri sürükleyip bırakarak belgenize ekleyin.
+✅**Shift** tuşunu basılı tutarak Finder, Windows Dosya Gezgini veya VS Code Gezgini’nden sürüklediğiniz görselleri belgenize ekleyin.
 
 ✅Otomatik öneriler ve arama ile görsel başvurularını, URL'leri ve dahili bağlantıları hızla oluşturun.
+
+✅Geçerli belgeyi bağımsız HTML veya A4 PDF olarak dışa aktarın. PDF dışa aktarma, yüklü bir Chrome, Edge veya Chromium kullanır.
+
+✅Metin, kod blokları ve Mermaid için isteğe bağlı GitHub Copilot önerileri alın ve kabul etmek için **Tab** tuşuna basın. Öneriler yalnızca siz etkinleştirdikten sonra çalışır, imlecin çevresindeki metni Copilot’a gönderir ve Copilot kotanızı kullanabilir. VS Code 1.91 veya sonraki bir sürüm gerekir.
 
 ## Markdown, Markdown olarak kalır
 

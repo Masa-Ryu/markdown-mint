@@ -49,9 +49,13 @@ Markdown Mint には、実際の Markdown 文書の編集に役立つツール�
 
 ✅Excel や Google Sheets のセルをコピーして、Markdown の表に直接貼り付けられます。
 
-✅VS Code の外から画像をドラッグ＆ドロップして、文書に挿入できます。
+✅Finder、Windows エクスプローラー、VS Code のエクスプローラーから、**Shift** キーを押しながら画像をドラッグ＆ドロップして、文書に挿入できます。
 
 ✅自動候補表示と検索を使って、画像参照、URL、内部リンクをすばやく作成できます。
+
+✅現在の文書を、単体で開ける HTML または A4 の PDF としてエクスポートできます。PDF の出力には、インストール済みの Chrome、Edge、Chromium のいずれかを使用します。
+
+✅文章、コードブロック、Mermaid で GitHub Copilot の提案を利用でき、**Tab** キーで採用できます（任意）。提案は有効にした後にだけ動作し、カーソル周辺のテキストを Copilot に送信します。Copilot の利用枠を消費する場合があります。VS Code 1.91 以降が必要です。
 
 ## Markdown は Markdown のまま
 
