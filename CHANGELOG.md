@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.8
+
+- Keep footnote definitions exactly as written when another part of the
+  document is edited. Continuation lines could be deleted, and blank lines and
+  the end of the file could change.
+- Show and keep everything after a list nested ten or more levels deep in the
+  CommonMark profile. The rest of the document was hidden and could be deleted
+  by editing that list.
+- Make **Open in Markdown Mint** above the source work in VS Code 1.90 and other
+  supported releases without in-place editor replacement. A source tab with
+  unsaved changes stays open there.
+- Add source-preservation, synchronization, and table history tests, a daily
+  regression workflow covering VS Code 1.90.0 and stable, and a manual release
+  checklist.
+
 ## 0.9.7
 
 - Keep edit synchronization, acknowledgements, and saves responsive while image

@@ -38,8 +38,13 @@ The compatibility job `test` strictly aggregates the four current checks for
 older rulesets that still require that name; do not weaken either aggregate.
 Preserve all four required names and print OS-specific diagnostics in job logs
 on failure. Do not upload Actions artifacts or enable dependency caches.
+`.github/workflows/regression.yml` runs every browser suite, the Extension Host
+suite on VS Code 1.90.0 and stable, and native PDF export daily. Keep its
+minimum version equal to `engines.vscode`, and add new browser suites to it.
 If a behavior requires visual or IME inspection, record the manual check in
-the requirements documentation.
+the requirements documentation. Use
+[docs/testing/release-checklist.md](docs/testing/release-checklist.md) before
+publishing a version.
 
 テスト時には以下のファイルで正しく表示されていることを確認すること。
 
