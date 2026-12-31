@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { deflateSync } from "node:zlib";
 import * as vscode from "vscode";
@@ -707,6 +707,7 @@ async function runWorkspaceFileSearchAcceptance(
   console.log(
     `Native filesystem fixture readiness: ${(performance.now() - readinessStarted).toFixed(1)} ms`,
   );
+  await verifyExternalFileInvalidation(documentUri, workspaceFolder);
   const search = new WorkspaceFileSearchHost();
   try {
     const linkCandidates = await search.searchFiles(
@@ -843,6 +844,45 @@ async function runWorkspaceFileSearchAcceptance(
       undefined,
       vscode.ConfigurationTarget.Workspace,
     );
+  }
+}
+
+/** The timed refresh is disabled, so only the native watcher can update it. */
+async function verifyExternalFileInvalidation(
+  documentUri: vscode.Uri,
+  workspaceFolder: vscode.WorkspaceFolder,
+): Promise<void> {
+  const search = new WorkspaceFileSearchHost(Number.POSITIVE_INFINITY);
+  const externalPath = path.join(
+    path.dirname(documentUri.fsPath),
+    "external-watch.md",
+  );
+  const waitForCandidate = async (expected: boolean): Promise<void> => {
+    const deadline = performance.now() + 20_000;
+    for (;;) {
+      const candidates = await search.searchFiles(
+        documentUri,
+        workspaceFolder,
+        "external-watch",
+        "all",
+      );
+      if (candidates.length > 0 === expected) return;
+      assert.ok(
+        performance.now() < deadline,
+        `an external file ${expected ? "creation" : "deletion"} refreshes the search`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  try {
+    await waitForCandidate(false);
+    await writeFile(externalPath, "external\n");
+    await waitForCandidate(true);
+    await rm(externalPath);
+    await waitForCandidate(false);
+  } finally {
+    await rm(externalPath, { force: true });
+    search.dispose();
   }
 }
 
