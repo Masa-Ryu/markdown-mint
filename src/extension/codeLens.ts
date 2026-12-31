@@ -60,10 +60,31 @@ export async function openInMarkdownMint(
   // This built-in command asks VS Code to replace the active editor input in
   // its current group. It preserves the existing TextDocument model and its
   // dirty state without writing the source document.
-  await vscode.commands.executeCommand(
-    REOPEN_ACTIVE_EDITOR_WITH_COMMAND,
-    viewType,
+  if (
+    (await vscode.commands.getCommands(true)).includes(
+      REOPEN_ACTIVE_EDITOR_WITH_COMMAND,
+    )
+  ) {
+    await vscode.commands.executeCommand(
+      REOPEN_ACTIVE_EDITOR_WITH_COMMAND,
+      viewType,
+    );
+    return;
+  }
+
+  // Older supported releases, including the 1.90 minimum, lack that command.
+  // Open Mint in the same group, then close the text tab it supersedes. A dirty
+  // text tab stays open because closing it would ask to save or discard edits.
+  await vscode.commands.executeCommand("vscode.openWith", candidate, viewType, {
+    viewColumn: vscode.window.tabGroups.activeTabGroup.viewColumn,
+    preview: false,
+  } satisfies vscode.TextDocumentShowOptions);
+  // Opening the editor can replace or renumber tabs, so look the tab up again.
+  const textTab = vscode.window.tabGroups.activeTabGroup.tabs.find((tab) =>
+    isNormalTextTabForUri(tab, candidate),
   );
+  if (textTab && !textTab.isDirty)
+    await vscode.window.tabGroups.close(textTab, true);
 }
 
 export function isOpenedInNormalTextEditor(uri: vscode.Uri): boolean {

@@ -1197,6 +1197,16 @@ async function runCodeLensAcceptance(
     "the CodeLens range is the first line above the document",
   );
 
+  // Releases without this command cannot replace a dirty tab in place, so the
+  // text tab stays open immediately before the Markdown Mint tab.
+  const extraTabs = (await vscode.commands.getCommands(true)).includes(
+    "reopenActiveEditorWith",
+  )
+    ? 0
+    : 1;
+  console.log(
+    `VS Code ${vscode.version}: CodeLens ${extraTabs === 0 ? "replaces the text tab" : "keeps a dirty text tab"}`,
+  );
   await vscode.commands.executeCommand(
     lens.command.command,
     ...(lens.command.arguments ?? []),
@@ -1216,12 +1226,12 @@ async function runCodeLensAcceptance(
     (group) => group.viewColumn === sourceViewColumn,
   );
   assert.ok(sourceGroupAfter, "the source editor group remains available");
-  assert.equal(sourceGroupAfter.tabs.length, sourceTabCountBefore);
+  assert.equal(sourceGroupAfter.tabs.length, sourceTabCountBefore + extraTabs);
   const activeTabAfter = sourceGroupAfter.activeTab;
   assert.ok(activeTabAfter, "the switched tab is active");
   assert.equal(
     sourceGroupAfter.tabs.indexOf(activeTabAfter),
-    sourceTabIndexBefore,
+    sourceTabIndexBefore + extraTabs,
     "the Markdown Mint editor keeps the source tab index",
   );
   assert.deepEqual(
@@ -1229,8 +1239,12 @@ async function runCodeLensAcceptance(
       viewColumn: group.viewColumn,
       tabCount: group.tabs.length,
     })),
-    groupShapeBefore,
-    "switching editors does not add a tab or editor group",
+    groupShapeBefore.map((group) =>
+      group.viewColumn === sourceViewColumn
+        ? { ...group, tabCount: group.tabCount + extraTabs }
+        : group,
+    ),
+    "switching editors does not add an unexpected tab or editor group",
   );
 
   const siblingGroupAfter = vscode.window.tabGroups.all.find(
@@ -1303,6 +1317,23 @@ async function runCodeLensAcceptance(
     () => markdownDocument.getText() === original && !markdownDocument.isDirty,
     "the Markdown source buffer cleanup",
   );
+  await vscode.commands.executeCommand(OPEN_IN_MINT_COMMAND, fileUri);
+  await waitFor(() => {
+    const group = vscode.window.tabGroups.activeTabGroup;
+    const input = group.activeTab?.input;
+    return (
+      group.viewColumn === sourceViewColumn &&
+      input instanceof vscode.TabInputCustom &&
+      input.viewType === VIEW_TYPE &&
+      input.uri.toString() === fileUri.toString() &&
+      !group.tabs.some(
+        (tab) =>
+          tab.input instanceof vscode.TabInputText &&
+          tab.input.uri.toString() === fileUri.toString(),
+      )
+    );
+  }, "Markdown Mint to supersede a clean source tab");
+  assert.equal(markdownDocument.getText(), original);
   await vscode.commands.executeCommand("workbench.action.closeAllEditors");
 }
 
