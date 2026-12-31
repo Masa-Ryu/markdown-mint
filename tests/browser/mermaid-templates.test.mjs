@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { waitForServer } from "./wait-for-server.mjs";
 
 const repository = fileURLToPath(new URL("../..", import.meta.url));
 const output = resolve(repository, "output/playwright/mermaid-templates");
@@ -5083,14 +5084,7 @@ const server = spawn(process.execPath, ["tests/browser/server.mjs"], {
 let browser;
 let page;
 try {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try {
-      if ((await fetch(baseUrl)).ok) break;
-    } catch {
-      /* starting */
-    }
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 50));
-  }
+  await waitForServer(baseUrl, server);
   const cspResponse = await fetch(baseUrl);
   assert.equal(cspResponse.status, 200, "browser CSP endpoint unavailable");
   const csp = cspResponse.headers.get("content-security-policy");

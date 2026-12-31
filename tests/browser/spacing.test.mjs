@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { chromium } from "playwright";
+import { waitForServer } from "./wait-for-server.mjs";
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const port = Number(process.env.MM_BROWSER_TEST_PORT ?? "4174");
@@ -263,26 +264,6 @@ function assertClose(actual, expected, label, allowed = tolerance) {
     Math.abs(actual - expected) <= allowed,
     `${label}: expected ${expected.toFixed(2)}px, got ${actual.toFixed(2)}px`,
   );
-}
-
-async function waitForServer(url, child) {
-  let output = "";
-  child.stdout.on("data", (chunk) => {
-    output += chunk.toString();
-  });
-  child.stderr.on("data", (chunk) => {
-    output += chunk.toString();
-  });
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-    } catch {
-      // The server may still be binding its test port.
-    }
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 50));
-  }
-  throw new Error(`Browser harness did not start: ${output}`);
 }
 
 async function settle(page) {
