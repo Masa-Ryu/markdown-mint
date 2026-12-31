@@ -857,6 +857,16 @@ async function verifyExternalFileInvalidation(
     path.dirname(documentUri.fsPath),
     "external-watch.md",
   );
+  // VS Code drops a creation and deletion that land in one batch of native
+  // events. Observe the creation itself before deleting, so each change is
+  // delivered separately, and report the events if a refresh never happens.
+  const events: string[] = [];
+  const observer = vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(workspaceFolder, "**/external-watch.md"),
+  );
+  observer.onDidCreate(() => events.push("create"));
+  observer.onDidChange(() => events.push("change"));
+  observer.onDidDelete(() => events.push("delete"));
   const waitForCandidate = async (expected: boolean): Promise<void> => {
     const deadline = performance.now() + 20_000;
     for (;;) {
@@ -869,7 +879,7 @@ async function verifyExternalFileInvalidation(
       if (candidates.length > 0 === expected) return;
       assert.ok(
         performance.now() < deadline,
-        `an external file ${expected ? "creation" : "deletion"} refreshes the search`,
+        `an external file ${expected ? "creation" : "deletion"} refreshes the search (native events: ${events.join(", ") || "none"})`,
       );
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -878,10 +888,15 @@ async function verifyExternalFileInvalidation(
     await waitForCandidate(false);
     await writeFile(externalPath, "external\n");
     await waitForCandidate(true);
+    await waitFor(
+      () => events.includes("create"),
+      "the native watcher to report the external file creation",
+    );
     await rm(externalPath);
     await waitForCandidate(false);
   } finally {
     await rm(externalPath, { force: true });
+    observer.dispose();
     search.dispose();
   }
 }
