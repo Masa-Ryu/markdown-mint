@@ -282,6 +282,7 @@ const vscode = vi.hoisted(() => {
       waitUntil(value: Promise<unknown>): void;
     }) => void
   > = [];
+  const didSaveListeners: Array<(value: TextDocument) => void> = [];
   const configurationListeners: Array<
     (event: {
       affectsConfiguration(section: string, uri: Uri): boolean;
@@ -562,6 +563,13 @@ const vscode = vi.hoisted(() => {
         if (index >= 0) saveListeners.splice(index, 1);
       });
     },
+    onDidSaveTextDocument(listener: (value: TextDocument) => void): Disposable {
+      didSaveListeners.push(listener);
+      return new Disposable(() => {
+        const index = didSaveListeners.indexOf(listener);
+        if (index >= 0) didSaveListeners.splice(index, 1);
+      });
+    },
     onDidChangeConfiguration(
       listener: (event: {
         affectsConfiguration(section: string, uri: Uri): boolean;
@@ -818,6 +826,10 @@ const vscode = vi.hoisted(() => {
         },
       });
   };
+  const emitDidSave = (value: TextDocument = document): void => {
+    value.isDirty = false;
+    for (const listener of [...didSaveListeners]) listener(value);
+  };
   const runSave = async (): Promise<unknown> => {
     let result: unknown;
     for (const listener of saveListeners)
@@ -912,6 +924,7 @@ const vscode = vi.hoisted(() => {
       closeDocument,
       reopenDocument,
       emitDocumentChange,
+      emitDidSave,
       emitExternal,
       emitDirtyState,
       emitEolChange,
@@ -4387,6 +4400,64 @@ describe("MarkdownMintEditorProvider", () => {
     provider.dispose();
   });
 
+  it("waits for the save VS Code is already running instead of reporting a failure", async () => {
+    vscode.__state.reset();
+    const provider = new MarkdownMintEditorProvider(context() as never);
+    const document = vscode.__state.document;
+    await provider.resolveCustomTextEditor(
+      document as never,
+      vscode.__state.panel as never,
+      {} as never,
+    );
+    const webview = vscode.__state.panel.webview;
+    webview.receive({ protocolVersion: 1, type: "ready" });
+    await flush();
+    document.replaceText("# Saved by VS Code");
+    const requestedVersion = document.version;
+    // VS Code refuses a second save while the first runs its participants.
+    document.save = async (): Promise<boolean> => false;
+    webview.receive({
+      protocolVersion: 1,
+      type: "save",
+      baseVersion: requestedVersion,
+      operationId: "save:running",
+    });
+    await flush();
+    const saveResult = (): unknown =>
+      webview.messages.find(
+        (message) => isHostMessage(message) && message.type === "save-result",
+      );
+    expect(saveResult()).toBeUndefined();
+
+    // Waiting must not hold up edits or settle on another document's save.
+    webview.receive({
+      protocolVersion: 1,
+      type: "edit",
+      baseVersion: document.version,
+      operationId: "edit:while-saving",
+      markdown: "# Saved by VS Code!",
+    });
+    await flush();
+    expect(document.getText()).toBe("# Saved by VS Code!");
+    vscode.__state.emitDidSave(
+      vscode.__state.createDocument("/workspace/docs/other.md", "# Other"),
+    );
+    await flush();
+    expect(saveResult()).toBeUndefined();
+
+    vscode.__state.emitDidSave();
+    await flush();
+    expect(saveResult()).toMatchObject({
+      operationId: "save:running",
+      saved: true,
+      requestedVersion,
+      savedVersion: document.version,
+      isDirty: false,
+    });
+    expect(vscode.__state.userNotifications).toHaveLength(0);
+    provider.dispose();
+  });
+
   it("reports a real save failure without claiming that the source was saved", async () => {
     vscode.__state.reset();
     const provider = new MarkdownMintEditorProvider(context() as never);
@@ -4401,13 +4472,15 @@ describe("MarkdownMintEditorProvider", () => {
     document.replaceText("# Still unsaved");
     const requestedVersion = document.version;
     document.save = async (): Promise<boolean> => false;
+    vi.useFakeTimers();
     vscode.__state.panel.webview.receive({
       protocolVersion: 1,
       type: "save",
       baseVersion: requestedVersion,
       operationId: "save:failed",
     });
-    await flush();
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
 
     expect(document.getText()).toBe("# Still unsaved");
     expect(vscode.__state.panel.webview.messages).toContainEqual(
