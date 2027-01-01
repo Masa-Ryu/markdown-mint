@@ -1,0 +1,81 @@
+name: Performance
+
+# Compare main with the previous release on one runner. Differences are
+# reported, never enforced; only a failed or incomplete measurement fails.
+on:
+  schedule:
+    # 04:17 JST every day, after the regression workflow.
+    - cron: "17 19 * * *"
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Tag, branch, or commit to compare with (default is the previous release)
+        type: string
+        required: false
+  # Validate changes to the measurement itself against the base branch.
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/performance.yml
+      - scripts/benchmark-*.mjs
+      - scripts/quality/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: markdown-mint-performance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  compare:
+    name: performance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MARKDOWN_MINT_VSCODE_VERSION: stable
+    steps:
+      - name: Check out repository with its release tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check preinstalled Xvfb
+        run: |
+          if ! command -v xvfb-run; then
+            echo "::error::xvfb-run is missing from the ubuntu-24.04 runner image."
+            exit 1
+          fi
+
+      - name: Install Playwright Chromium and Linux dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Measure both revisions
+        env:
+          BASELINE: ${{ inputs.baseline || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}
+        run: |
+          arguments=()
+          if [[ -n "$BASELINE" ]]; then
+            arguments+=("--baseline=$BASELINE")
+          fi
+          xvfb-run -a node scripts/quality/compare-benchmarks.mjs "${arguments[@]}"
+
+      - name: Print the complete measurements
+        run: |
+          echo "::group::metrics.json"
+          cat output/benchmark/comparison/metrics.json
+          echo "::endgroup::"

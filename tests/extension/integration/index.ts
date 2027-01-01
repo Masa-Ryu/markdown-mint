@@ -5,6 +5,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { deflateSync } from "node:zlib";
 import * as vscode from "vscode";
+import { reportBenchmark } from "../../../scripts/quality/benchmark-report.mjs";
 import { saveImageImport } from "../../../src/extension/imageImport";
 import {
   MAX_IMAGE_IMPORT_BYTES,
@@ -912,6 +913,7 @@ async function runWorkspaceFileSearchHostBenchmark(
     Number.parseInt(process.env.MM_FILE_SEARCH_BENCHMARK_SAMPLES ?? "100", 10),
   );
   const timings = new Map<string, number>();
+  const metrics: Array<{ id: string; unit: "ms"; samples: number[] }> = [];
   const imageSearch = new WorkspaceFileSearchHost();
   let linkSearch: WorkspaceFileSearchHost | undefined;
   let start = performance.now();
@@ -923,7 +925,8 @@ async function runWorkspaceFileSearchHostBenchmark(
       "logo",
       "image",
     );
-    timings.set("First Image search (cold)", performance.now() - start);
+    const firstImageMilliseconds = performance.now() - start;
+    timings.set("First Image search (cold)", firstImageMilliseconds);
     assert.ok(firstImages.length > 0, "cold Image search returns image files");
 
     const imageSamples: number[] = [];
@@ -945,6 +948,14 @@ async function runWorkspaceFileSearchHostBenchmark(
         0.5,
       ),
     );
+    metrics.push(
+      {
+        id: "first Image search",
+        unit: "ms",
+        samples: [firstImageMilliseconds],
+      },
+      { id: "cached Image search", unit: "ms", samples: imageSamples },
+    );
 
     linkSearch = new WorkspaceFileSearchHost();
     start = performance.now();
@@ -954,7 +965,8 @@ async function runWorkspaceFileSearchHostBenchmark(
       "empty",
       "all",
     );
-    timings.set("First Link search (cold)", performance.now() - start);
+    const firstLinkMilliseconds = performance.now() - start;
+    timings.set("First Link search (cold)", firstLinkMilliseconds);
     assert.ok(
       firstLinks.some((candidate) => candidate.kind === "directory"),
       "cold Link search returns directory candidates",
@@ -978,6 +990,14 @@ async function runWorkspaceFileSearchHostBenchmark(
         linkSamples.slice().sort((left, right) => left - right),
         0.5,
       ),
+    );
+    metrics.push(
+      {
+        id: "first Link search",
+        unit: "ms",
+        samples: [firstLinkMilliseconds],
+      },
+      { id: "cached Link search", unit: "ms", samples: linkSamples },
     );
   } finally {
     imageSearch.dispose();
@@ -1027,6 +1047,11 @@ async function runWorkspaceFileSearchHostBenchmark(
   console.log("| --- | ---: |");
   for (const [scenario, milliseconds] of timings)
     console.log(`| ${scenario} | ${milliseconds.toFixed(3)} |`);
+  await reportBenchmark(
+    "file-search-extension",
+    { samples, vscode: vscode.version },
+    metrics,
+  );
 }
 
 function percentile(sorted: readonly number[], fraction: number): number {

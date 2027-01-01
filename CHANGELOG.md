@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.9
+
+- Measure unit test coverage with floors for the code that preserves Markdown,
+  and compare editor performance and bundle sizes with the previous release
+  every day. There are no changes to the extension itself.
+
 ## 0.9.8
 
 - Keep footnote definitions exactly as written when another part of the

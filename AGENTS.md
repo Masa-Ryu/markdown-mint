@@ -41,6 +41,11 @@ on failure. Do not upload Actions artifacts or enable dependency caches.
 `.github/workflows/regression.yml` runs every browser suite, the Extension Host
 suite on VS Code 1.90.0 and stable, and native PDF export daily. Keep its
 minimum version equal to `engines.vscode`, and add new browser suites to it.
+`.github/workflows/coverage.yml` and `.github/workflows/performance.yml` report
+coverage and timing changes and are not required checks. Follow
+[docs/testing/quality-metrics.md](docs/testing/quality-metrics.md) before
+changing a coverage floor, a benchmark, or a comparison limit. Never turn a
+timing into a required check.
 If a behavior requires visual or IME inspection, record the manual check in
 the requirements documentation. Use
 [docs/testing/release-checklist.md](docs/testing/release-checklist.md) before

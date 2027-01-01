@@ -5,6 +5,8 @@ import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { waitForServer } from "../tests/browser/wait-for-server.mjs";
+import { reportBenchmark } from "./quality/benchmark-report.mjs";
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.MM_TABLE_BENCHMARK_PORT ?? "4177");
@@ -38,25 +40,6 @@ function numberedSource(rows, width) {
     lines.push(`| ${values.join(" | ")} |`);
   }
   return lines.join("\n");
-}
-
-async function waitForServer(url, server) {
-  let output = "";
-  server.stdout.on("data", (chunk) => {
-    output += chunk.toString();
-  });
-  server.stderr.on("data", (chunk) => {
-    output += chunk.toString();
-  });
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    try {
-      if ((await fetch(url)).ok) return;
-    } catch {
-      // The server is still binding.
-    }
-    await new Promise((done) => setTimeout(done, 50));
-  }
-  throw new Error(`Browser server failed to start: ${output}`);
 }
 
 async function settle(page) {
@@ -216,6 +199,8 @@ async function benchmark(page) {
       cellCount: metadata.cellCount,
     },
     samples,
+    timings,
+    cellRectQuerySamples: cellRectQueries,
     latencyMilliseconds: summarize(timings),
     cellRectQueries: {
       p50: percentile(cellRectQueries, 0.5),
@@ -255,7 +240,19 @@ async function main() {
       deviceScaleFactor: 1,
     });
     page.setDefaultTimeout(10000);
-    const result = await benchmark(page);
+    const { timings, cellRectQuerySamples, ...result } = await benchmark(page);
+    await reportBenchmark(
+      "table-controls",
+      { ...result.scenario, samples, browser: browser.version() },
+      [
+        { id: "type in a cell", unit: "ms", samples: timings },
+        {
+          id: "cell layout queries",
+          unit: "count",
+          samples: cellRectQuerySamples,
+        },
+      ],
+    );
     await writeFile(reportPath, `${JSON.stringify(result, null, 2)}\n`);
     console.log("Table controls performance benchmark");
     console.log(`Report: ${reportPath}`);

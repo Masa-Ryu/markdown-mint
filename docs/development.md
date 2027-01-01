@@ -152,6 +152,10 @@ When a scheduled run fails, reproduce the failing suite locally first. If the
 result is flaky, open an issue with the run URL, the conditions, and an owner.
 Do not skip a data-preservation test to restore a green run.
 
+The Coverage and Performance workflows follow trends and are described in
+[Coverage and performance measurements](testing/quality-metrics.md). They are
+not required checks either.
+
 ### What the preservation tests guarantee
 
 - `tests/core/source-preservation.test.ts`: opening a document without editing

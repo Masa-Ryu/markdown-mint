@@ -18,11 +18,13 @@ import {
 
 /** The largest fixture reparses about 300 KB dozens of times. */
 const timeout = 60_000;
+/** Let Vitest report progress. It gives up on a worker blocked for a minute. */
+const yieldToRunner = () => new Promise((done) => setImmediate(done));
 
 describe("Markdown source preservation around one edit", () => {
   it.each(cases(editableFixtures))(
     "changes only the edited block of %s in %s",
-    (name, profile) => {
+    async (name, profile) => {
       const lf = toLf(fixture(name));
       for (const source of [lf, lf.replace(/\n/g, "\r\n")]) {
         const snapshot = parseMarkdown(source, profile);
@@ -31,6 +33,7 @@ describe("Markdown source preservation around one edit", () => {
         );
         expect(targets.length).toBeGreaterThan(0);
         for (const target of targets) {
+          await yieldToRunner();
           const edited = insertAtBlock(snapshot, target);
           const output = serializeMarkdown(edited, snapshot);
           const label = `${target.type} at block ${target.index}`;
@@ -52,10 +55,11 @@ describe("Markdown source preservation around one edit", () => {
 
   it.each(cases([...acceptanceFixtures, ...semanticFixtures]))(
     "keeps every other block and footnote of %s in %s when one is deleted",
-    (name, profile) => {
+    async (name, profile) => {
       const source = toLf(fixture(name));
       const snapshot = parseMarkdown(source, profile);
       for (const target of sampleTargets(blockTargets(snapshot.doc))) {
+        await yieldToRunner();
         const state = EditorState.create({ doc: snapshot.doc });
         const edited = state.apply(
           state.tr.delete(target.start, target.start + target.node.nodeSize),

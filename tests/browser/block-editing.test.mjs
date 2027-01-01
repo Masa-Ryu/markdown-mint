@@ -5,6 +5,7 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { reportBenchmark } from "../../scripts/quality/benchmark-report.mjs";
 import { testAlertConflict } from "./alert-conflict.test.mjs";
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -3596,6 +3597,7 @@ async function testWorkspaceFileAutocompleteBenchmark(page) {
   );
   const surfaces = ["Link modal", "Image modal", "selected-text picker"];
   const rows = [];
+  const metrics = [];
   for (const fileCount of [1000, 10000, 50000]) {
     for (const surface of surfaces) {
       const timings = await benchmarkFileSearchSurface(
@@ -3604,10 +3606,21 @@ async function testWorkspaceFileAutocompleteBenchmark(page) {
         fileCount,
         samples,
       );
-      for (const [metric, values] of Object.entries(timings))
+      for (const [metric, values] of Object.entries(timings)) {
         rows.push({ fileCount, surface, metric, ...summarizeTimings(values) });
+        metrics.push({
+          id: `${surface} ${metric}, ${fileCount} files`,
+          unit: "ms",
+          samples: values,
+        });
+      }
     }
   }
+  await reportBenchmark(
+    "file-search-browser",
+    { samples, browser: page.context().browser().version() },
+    metrics,
+  );
 
   console.log(
     "File autocomplete browser harness benchmark (cache-warm mock data)",
