@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reportBenchmark } from "./quality/benchmark-report.mjs";
 
 const repository = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const sharedModule = resolve(repository, "src/shared/workspaceFileSearch.ts");
@@ -69,7 +70,7 @@ function formatMilliseconds(value) {
 }
 
 const search = new WorkspaceFileSearch();
-const rows = [];
+export const rows = [];
 for (const size of sizes) {
   const files = filesForSize(size);
   const warmupStart = performance.now();
@@ -92,7 +93,7 @@ for (const size of sizes) {
       timings.push(performance.now() - start);
       if (candidates.length === 0) throw new Error("benchmark query returned no candidates");
     }
-    rows.push({ size, scenario: scenario.name, warmupMilliseconds, ...summarize(timings) });
+    rows.push({ size, scenario: scenario.name, warmupMilliseconds, timings, ...summarize(timings) });
   }
 }
 
@@ -132,6 +133,23 @@ const bundled = await build({
 const source = bundled.outputFiles[0]?.text;
 if (!source)
   throw new Error("Failed to bundle workspace file search benchmark");
-await import(
+const { rows } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
+);
+await reportBenchmark(
+  "file-search-host",
+  { samples, warmupRuns: 20 },
+  rows.flatMap(({ size, scenario, warmupMilliseconds, timings }, index) => [
+    // Every surface of one size shares the same index build.
+    ...(rows.findIndex((row) => row.size === size) === index
+      ? [
+          {
+            id: `index build, ${size} entries`,
+            unit: "ms",
+            samples: [warmupMilliseconds],
+          },
+        ]
+      : []),
+    { id: `${scenario}, ${size} entries`, unit: "ms", samples: timings },
+  ]),
 );

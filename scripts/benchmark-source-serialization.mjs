@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reportBenchmark } from "./quality/benchmark-report.mjs";
 
 const repository = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const blockCount = Math.max(
@@ -83,13 +84,14 @@ function measure(name, createDocument) {
   }
   return {
     name,
+    timings,
     p50: percentile(timings, 0.5),
     p95: percentile(timings, 0.95),
     toJSONCalls: calls,
   };
 }
 
-const results = [
+export const results = [
   measure("warm (reused node identities)", () => warmDocument),
   measure("cold (new node identities)", coldDocument),
 ];
@@ -128,6 +130,15 @@ const bundled = await build({
 
 const source = bundled.outputFiles[0]?.text;
 if (!source) throw new Error("Failed to bundle source serialization benchmark");
-await import(
+const { results } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
+);
+await reportBenchmark(
+  "source-serialization",
+  { blocks: blockCount, samples, warmupRuns: 5 },
+  results.map(({ name, timings }) => ({
+    id: name,
+    unit: "ms",
+    samples: timings,
+  })),
 );

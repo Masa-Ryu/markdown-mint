@@ -77,7 +77,7 @@ async function appRootsForExecutable(executablePath) {
   return [...new Set(appRoots)];
 }
 
-async function executableVersion(executablePath) {
+export async function executableVersion(executablePath) {
   for (const appRoot of await appRootsForExecutable(executablePath)) {
     for (const filename of ["package.json", "product.json"]) {
       try {

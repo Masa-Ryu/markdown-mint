@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { waitForServer } from "../tests/browser/wait-for-server.mjs";
+import { reportBenchmark } from "./quality/benchmark-report.mjs";
 
 const repository = resolve(
   process.env.MM_MERMAID_BENCHMARK_REPOSITORY ??
@@ -18,12 +20,17 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const server = spawn(process.execPath, ["tests/browser/server.mjs"], {
   cwd: repository,
   env: { ...process.env, MM_BROWSER_PORT: String(port) },
-  stdio: ["ignore", "pipe", "inherit"],
+  stdio: ["ignore", "pipe", "pipe"],
 });
 
 try {
-  await waitForServer();
-  const browser = await chromium.launch({ headless: true });
+  await waitForServer(`${baseUrl}/`, server);
+  const browser = await chromium.launch({
+    headless: true,
+    ...(process.env.MM_BROWSER_EXECUTABLE_PATH
+      ? { executablePath: process.env.MM_BROWSER_EXECUTABLE_PATH }
+      : {}),
+  });
   try {
     const ordinary = await measure(browser, "", "ordinary");
     const mermaid = await measure(browser, "?fixture=mermaid", "mermaid");
@@ -57,6 +64,29 @@ try {
         2,
       )}\n`,
     );
+    const metric = (id, values) => ({ id, unit: "ms", samples: values });
+    await reportBenchmark(
+      "mermaid-startup",
+      { samples, browser: browser.version(), warmupRuns: 0 },
+      [
+        metric(
+          "ordinary document editable",
+          ordinary.map((value) => value.timeToEditableMs),
+        ),
+        metric(
+          "first diagram on screen",
+          mermaid.map((value) => value.timeToEditableMs),
+        ),
+        metric(
+          "first diagram render",
+          mermaid.map((value) => value.firstUseLatencyMs),
+        ),
+        metric(
+          "Mermaid runtime load",
+          mermaid.map((value) => value.runtimeLoadMs),
+        ),
+      ],
+    );
   } finally {
     await browser.close();
   }
@@ -70,19 +100,6 @@ async function fileSizeOrNull(path) {
   } catch {
     return null;
   }
-}
-
-async function waitForServer() {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    try {
-      const response = await fetch(`${baseUrl}/`);
-      if (response.ok) return;
-    } catch {
-      // The server may still be binding its local test port.
-    }
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 50));
-  }
-  throw new Error(`Browser benchmark server did not start on ${baseUrl}`);
 }
 
 async function measure(browser, query, kind) {

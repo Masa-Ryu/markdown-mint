@@ -1,0 +1,114 @@
+const editAnchor = "Performance edit anchor.";
+
+function bytes(source) {
+  return Buffer.byteLength(source, "utf8");
+}
+
+function metadata(source, extra = {}) {
+  return {
+    bytes: bytes(source),
+    lines: source.split(/\r\n|\n|\r/).length,
+    topLevelBlocks: source.split(/\n\s*\n/).filter(Boolean).length,
+    ...extra,
+  };
+}
+
+function largeNormalMarkdown() {
+  const paragraphs = [];
+  let size = 0;
+  let index = 0;
+  while (size < 100 * 1024) {
+    const paragraph = `Paragraph ${String(index + 1).padStart(4, "0")}: Markdown Mint performance baseline with several inline words, punctuation, and stable text for repeatable parsing.`;
+    paragraphs.push(paragraph);
+    size += bytes(`${paragraph}\n\n`);
+    index += 1;
+  }
+  paragraphs.push(editAnchor);
+  return paragraphs.join("\n\n");
+}
+
+function codeHeadingFootnoteMarkdown() {
+  const sections = [];
+  const definitions = [];
+  for (let index = 1; index <= 100; index += 1) {
+    const label = String(index).padStart(3, "0");
+    const level = ((index - 1) % 5) + 2;
+    sections.push(
+      [
+        `${"#".repeat(level)} Section ${label}`,
+        `This section links a reference note[^note-${label}] and keeps repeated inline **formatting** in the parse path.`,
+        "```ts",
+        `export function transform${label}(input: string): string {`,
+        `  const normalized = input.trim().replace(/\\s+/g, " ");`,
+        `  return normalized + ":${label}";`,
+        "}",
+        "```",
+      ].join("\n"),
+    );
+    definitions.push(
+      `[^note-${label}]: Footnote ${label} records a stable reference body for the benchmark fixture.`,
+    );
+  }
+  return [sections.join("\n\n"), editAnchor, definitions.join("\n")].join(
+    "\n\n",
+  );
+}
+
+function tableMarkdown(bodyRows, columns) {
+  const headers = Array.from(
+    { length: columns },
+    (_, index) => `Column ${index + 1}`,
+  );
+  const lines = [
+    `| ${headers.join(" | ")} |`,
+    `| ${headers.map(() => "---").join(" | ")} |`,
+  ];
+  for (let row = 1; row <= bodyRows; row += 1) {
+    lines.push(
+      `| ${headers.map((_, column) => `R${row}C${column + 1}`).join(" | ")} |`,
+    );
+  }
+  return `${lines.join("\n")}\n\n${editAnchor}`;
+}
+
+export function getPerformanceScenarios() {
+  const scenarios = [
+    {
+      id: "small-normal",
+      profile: "github",
+      markdown: [
+        "# Small benchmark document",
+        "",
+        "A short paragraph with **bold text**, a [link](https://example.com), and stable punctuation.",
+        "",
+        "- First item",
+        "- Second item",
+        "",
+        editAnchor,
+      ].join("\n"),
+    },
+    {
+      id: "normal-100kb-many-blocks",
+      profile: "github",
+      markdown: largeNormalMarkdown(),
+    },
+    {
+      id: "code-heading-footnote-heavy",
+      profile: "github",
+      markdown: codeHeadingFootnoteMarkdown(),
+    },
+    {
+      id: "large-table-100x10",
+      profile: "github",
+      markdown: tableMarkdown(100, 10),
+      table: { bodyRows: 100, columns: 10 },
+    },
+  ];
+
+  return scenarios.map((scenario) => ({
+    ...scenario,
+    metadata: metadata(scenario.markdown, {
+      ...(scenario.table ? { table: scenario.table } : {}),
+    }),
+  }));
+}

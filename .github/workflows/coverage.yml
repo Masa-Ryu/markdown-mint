@@ -1,0 +1,68 @@
+name: Coverage
+
+# Unit test coverage with the change against the base revision. Falling below a
+# floor in vitest.config.ts fails this workflow; it is not a required check.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/coverage.yml
+      - package.json
+      - package-lock.json
+      - scripts/**
+      - src/**
+      - tests/**
+      - vitest.config.ts
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: markdown-mint-coverage-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  coverage:
+    name: coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # HEAD^1 is the base branch on pull requests and the previous commit on
+      # main, so two commits are enough to compare.
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Measure coverage
+        run: npx vitest run --coverage
+
+      - name: Measure the base revision and compare
+        run: |
+          base="$RUNNER_TEMP/base"
+          git worktree add --detach "$base" 'HEAD^1'
+          if ! jq -e '.scripts["test:coverage"]' "$base/package.json" > /dev/null; then
+            node scripts/quality/coverage.mjs \
+              --no-baseline "the base revision cannot measure coverage yet"
+            exit 0
+          fi
+          (cd "$base" && npm ci && npx vitest run --coverage)
+          node scripts/quality/coverage.mjs --baseline "$base"

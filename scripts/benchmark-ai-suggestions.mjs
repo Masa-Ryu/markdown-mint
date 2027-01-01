@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reportBenchmark } from "./quality/benchmark-report.mjs";
 
 const repository = fileURLToPath(new URL("..", import.meta.url));
 const fixtures = await Promise.all(
@@ -103,8 +104,9 @@ export const results = ${JSON.stringify(fixtures)}.map(({ name, source, profile 
     measure();
     times.push(performance.now() - start);
   }
+  const timings = times.slice();
   times.sort((a, b) => a - b);
-  return { name, sourceUnits: source.length, documentUnits: markdown.length, samples, candidatePlanned: accepted, mappedOffset, coldPositionMapMs, cachedPositionMapLookupMs,
+  return { name, timings, sourceUnits: source.length, documentUnits: markdown.length, samples, candidatePlanned: accepted, mappedOffset, coldPositionMapMs, cachedPositionMapLookupMs,
     p50Ms: times[Math.floor(times.length * 0.5)], p95Ms: times[Math.floor(times.length * 0.95)] };
 });`,
     loader: "js",
@@ -121,9 +123,10 @@ export const results = ${JSON.stringify(fixtures)}.map(({ name, source, profile 
 });
 const source = bundled.outputFiles[0]?.text;
 if (!source) throw Error("Failed to bundle the inline-completion benchmark");
-const { results } = await import(
+const { results: measured } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 );
+const results = measured.map(({ timings: _timings, ...result }) => result);
 const report = {
   node: process.version,
   platform: process.platform,
@@ -140,3 +143,18 @@ await writeFile(
   JSON.stringify(report, null, 2) + "\n",
 );
 console.log(JSON.stringify(report, null, 2));
+await reportBenchmark(
+  "ai-suggestions",
+  {
+    warmupRuns: 1,
+    fixtures: measured.map(({ name, documentUnits }) => [name, documentUnits]),
+  },
+  measured.flatMap(({ name, timings, coldPositionMapMs }) => [
+    { id: `plan insertion, ${name}`, unit: "ms", samples: timings },
+    {
+      id: `first position map, ${name}`,
+      unit: "ms",
+      samples: [coldPositionMapMs],
+    },
+  ]),
+);
