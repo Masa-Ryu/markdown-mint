@@ -8,6 +8,8 @@
   cells, is still pasted as text or a table.
 - Stop the caret from jumping to the start of the document when an arrow key
   selects an equation or another rendered block.
+- Retry removing the temporary browser profile, so a finished PDF export no longer
+  reports an `ENOTEMPTY` error.
 - Ask to save the document first when an image is added to an unsaved file.
 
 ## 0.9.10
