@@ -50,6 +50,8 @@ Markdown Mint, günlük kullanımda Markdown belgeleriyle çalışmak için ek a
 
 ✅Geçerli belgeyi bağımsız HTML veya A4 PDF olarak dışa aktarın. PDF dışa aktarma, yüklü bir Chrome, Edge veya Chromium kullanır.
 
+✅Git'te hazırlanmış (staged) içeriğe göre nelerin değiştiğini görün. Eklenen, değiştirilen ve silinen içerik, liste öğeleri ve tablo satırları düzeyinde metnin yanında işaretlenir.
+
 ✅Metin, kod blokları ve Mermaid için isteğe bağlı GitHub Copilot önerileri alın ve kabul etmek için **Tab** tuşuna basın. Öneriler yalnızca siz etkinleştirdikten sonra çalışır, imlecin çevresindeki metni Copilot’a gönderir ve Copilot kotanızı kullanabilir. VS Code 1.91 veya sonraki bir sürüm gerekir.
 
 ## Markdown, Markdown olarak kalır

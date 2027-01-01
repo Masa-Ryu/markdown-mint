@@ -26,9 +26,10 @@ table into the release pull request or issue and fill it in there. Write
 | M6  | Screen reader      | With VoiceOver, NVDA, or Orca, move through a heading, list, task, table, and toolbar.                                           | Roles, names, and checked or pressed states are announced.                                           |
 | M7  | Links              | Hover a relative link, then use Cmd+Click (macOS) or Ctrl+Click for a file in the root, in a subfolder, and one that is missing. | The destination is shown and opened. The missing file reports an error and creates nothing.          |
 | M8  | Drag and drop      | Hold Shift and drop an image from the file manager and from the Explorer.                                                        | The image is inserted at the drop position with a relative path.                                     |
-| M9  | Themes             | Check a light, a dark, and a high-contrast theme.                                                                                | Text, focus rings, table handles, and Mermaid diagrams stay readable.                                |
+| M9  | Themes             | Check a light, a dark, and a high-contrast theme.                                                                                | Text, focus rings, table handles, Git change markers, and Mermaid diagrams stay readable.            |
 | M10 | Undo across modes  | Edit in Rich mode, switch to Source, and undo and redo repeatedly.                                                               | Each step matches one edit, and the final text equals the original.                                  |
 | M11 | Copilot (optional) | With a signed-in Copilot account, trigger a suggestion, accept it with Tab, and dismiss one with Escape.                         | Nothing is requested before consent. Accepting is one undo step. Suggestions stay hidden during IME. |
+| M12 | Git changes        | In a repository, type with an IME in a tracked file, save it, stage it, and commit it.                                           | Markers appear beside the edited blocks, typing is not disturbed, and staging clears them.           |
 
 ## Record
 
@@ -45,3 +46,4 @@ table into the release pull request or issue and fill it in there. Write
 | M9  |         |                        |                             |        |                 |       |
 | M10 |         |                        |                             |        |                 |       |
 | M11 |         |                        |                             |        |                 |       |
+| M12 |         |                        |                             |        |                 |       |

@@ -36,7 +36,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [spacing, tables, blocks, mermaid, html-export, pdf-export, ai]
+        suite:
+          - spacing
+          - tables
+          - blocks
+          - mermaid
+          - html-export
+          - pdf-export
+          - ai
+          - git-changes
     env:
       MARKDOWN_MINT_VSCODE_VERSION: stable
     steps:

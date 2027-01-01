@@ -175,6 +175,56 @@ function mergeMarkdownSnapshotsInternal(
   return result.join("");
 }
 
+/** One changed line range. Ends are exclusive, and either side can be empty. */
+export interface LineChange {
+  readonly baseStart: number;
+  readonly baseEnd: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * List the line ranges that turn base into variant, for display only. A diff
+ * that exceeds the work limits becomes one change covering the whole
+ * differing region, so the result is always complete but may be coarse.
+ */
+export function diffLineChanges(
+  base: readonly string[],
+  variant: readonly string[],
+  limits: DiffBudgetLimits = DEFAULT_DIFF_BUDGET_LIMITS,
+): LineChange[] {
+  const shorter = Math.min(base.length, variant.length);
+  let prefix = 0;
+  while (prefix < shorter && base[prefix] === variant[prefix]) prefix += 1;
+  let suffix = 0;
+  while (
+    suffix < shorter - prefix &&
+    base[base.length - suffix - 1] === variant[variant.length - suffix - 1]
+  )
+    suffix += 1;
+  const baseEnd = base.length - suffix;
+  const end = variant.length - suffix;
+  if (prefix === baseEnd && prefix === end) return [];
+  const hunks = diffHunks(
+    base.slice(prefix, baseEnd),
+    variant.slice(prefix, end),
+    createDiffBudget(limits),
+  );
+  if (!hunks) return [{ baseStart: prefix, baseEnd, start: prefix, end }];
+  let shift = prefix;
+  return hunks.map((hunk) => {
+    const start = hunk.start + shift;
+    const change = {
+      baseStart: hunk.start + prefix,
+      baseEnd: hunk.end + prefix,
+      start,
+      end: start + hunk.replacement.length,
+    };
+    shift += hunk.replacement.length - (hunk.end - hunk.start);
+    return change;
+  });
+}
+
 function appendLines(
   target: string[],
   source: readonly string[],

@@ -50,6 +50,8 @@ Markdown Mint 還提供了適用於實際 Markdown 文件編輯的工具：
 
 ✅將目前的文件匯出為獨立的 HTML 或 A4 PDF。匯出 PDF 需要已安裝的 Chrome、Edge 或 Chromium。
 
+✅查看與 Git 暫存內容相比的變更。新增、修改和刪除的內容會在內文旁標示，並可精確到清單項目和表格列。
+
 ✅可選用 GitHub Copilot 為內文、程式碼區塊和 Mermaid 提供建議，按 **Tab** 鍵採用。建議僅在您啟用後才會運作，會將游標附近的文字傳送給 Copilot，並可能消耗 Copilot 用量。需要 VS Code 1.91 或更新版本。
 
 ## Markdown 始終是 Markdown

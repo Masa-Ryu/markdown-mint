@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- Show Git changes beside the visual editor: added, modified, and deleted
+  content, compared with the staged version as in VS Code's text editor. Lists
+  are marked by item and tables by row, and unsaved edits are included. The
+  markers follow the theme colors and the `scm.diffDecorations` setting.
+
 ## 0.9.10
 
 - Stop adding a backslash to every symbol in an edited block. Text such as

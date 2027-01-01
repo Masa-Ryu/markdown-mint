@@ -50,6 +50,8 @@ Markdown Mint obsahuje další nástroje pro každodenní práci s dokumenty Mar
 
 ✅Exportujte aktuální dokument jako samostatné HTML nebo PDF ve formátu A4. Export do PDF používá nainstalovaný prohlížeč Chrome, Edge nebo Chromium.
 
+✅Podívejte se, co se změnilo oproti obsahu připravenému (staged) v Gitu. Přidaný, upravený a odstraněný obsah je označen vedle textu, a to až na úroveň položek seznamu a řádků tabulky.
+
 ✅Využijte volitelné návrhy GitHub Copilot pro text, bloky kódu a Mermaid a přijměte je klávesou **Tab**. Fungují až po zapnutí, odesílají do Copilotu text v okolí kurzoru a mohou čerpat vaši kvótu Copilotu. Vyžadují VS Code 1.91 nebo novější.
 
 ## Markdown zůstává Markdownem

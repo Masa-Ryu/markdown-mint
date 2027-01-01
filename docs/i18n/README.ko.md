@@ -50,6 +50,8 @@ Markdown Mint에는 실제 Markdown 문서 작업에 유용한 도구도 포함�
 
 ✅현재 문서를 독립 실행형 HTML 또는 A4 PDF로 내보낼 수 있습니다. PDF 내보내기에는 설치된 Chrome, Edge 또는 Chromium을 사용합니다.
 
+✅Git에 스테이징된 내용에서 무엇이 바뀌었는지 확인할 수 있습니다. 추가, 수정, 삭제된 내용이 목록 항목과 표의 행 단위까지 본문 옆에 표시됩니다.
+
 ✅본문, 코드 블록, Mermaid에서 GitHub Copilot 제안을 선택적으로 사용하고 **Tab** 키로 적용할 수 있습니다. 제안은 사용자가 활성화한 후에만 작동하고, 커서 주변의 텍스트를 Copilot에 전송하며, Copilot 사용량을 소모할 수 있습니다. VS Code 1.91 이상이 필요합니다.
 
 ## Markdown은 Markdown 그대로
