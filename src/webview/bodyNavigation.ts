@@ -678,7 +678,15 @@ export class BodyNavigation {
    */
   private keepNodeSelection(selection: NodeSelection): void {
     const { view } = this;
-    view.dom.ownerDocument.addEventListener(
+    const { ownerDocument } = view.dom;
+    const reset = new AbortController();
+    const { signal } = reset;
+    const stop = (): void => reset.abort();
+    setTimeout(stop, SELECTION_RESET_MS);
+    // The next input can move to the start of the document on purpose.
+    for (const type of ["pointerdown", "mousedown", "keydown"])
+      ownerDocument.addEventListener(type, stop, { capture: true, signal });
+    ownerDocument.addEventListener(
       "selectionchange",
       () => {
         if (
@@ -687,14 +695,14 @@ export class BodyNavigation {
           !view.state.selection.eq(selection)
         )
           return;
-        const current = view.dom.ownerDocument.getSelection();
+        const current = ownerDocument.getSelection();
         if (!current?.isCollapsed || !current.anchorNode) return;
         if (!view.dom.contains(current.anchorNode)) return;
         const start = Selection.atStart(view.state.doc).from;
         if (view.posAtDOM(current.anchorNode, current.anchorOffset) === start)
           view.focus();
       },
-      { capture: true, signal: AbortSignal.timeout(SELECTION_RESET_MS) },
+      { capture: true, signal },
     );
   }
 }
