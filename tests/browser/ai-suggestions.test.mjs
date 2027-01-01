@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
+import { waitForServer } from "./wait-for-server.mjs";
 
 const port = Number(process.env.MM_AI_BROWSER_PORT ?? "4186");
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -11,13 +12,6 @@ const modifier = process.platform === "darwin" ? "Meta" : "Control";
 const server = spawn(process.execPath, ["tests/browser/server.mjs"], {
   env: { ...process.env, MM_BROWSER_PORT: String(port) },
   stdio: "pipe",
-});
-let serverOutput = "";
-server.stdout.on("data", (chunk) => {
-  serverOutput += chunk;
-});
-server.stderr.on("data", (chunk) => {
-  serverOutput += chunk;
 });
 let browser;
 let page;
@@ -100,15 +94,7 @@ async function trigger(text = " 続きを書きます🌿") {
 
 try {
   await mkdir(output, { recursive: true });
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      if ((await fetch(baseUrl)).ok) break;
-    } catch {
-      /* server binding */
-    }
-    if (attempt > 100) throw Error(`Browser harness failed: ${serverOutput}`);
-    await new Promise((done) => setTimeout(done, 50));
-  }
+  await waitForServer(baseUrl, server);
   browser = await chromium.launch({
     headless: true,
     ...(process.env.MM_BROWSER_EXECUTABLE_PATH

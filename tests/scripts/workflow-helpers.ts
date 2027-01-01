@@ -24,7 +24,7 @@ export interface WorkflowJob {
   env?: Record<string, string>;
   outputs?: Record<string, string>;
   defaults?: { run: { shell: string } };
-  strategy?: { "fail-fast": boolean; matrix: { os: string[] } };
+  strategy?: { "fail-fast": boolean; matrix: Record<string, string[]> };
   steps: WorkflowStep[];
   "continue-on-error"?: boolean;
 }

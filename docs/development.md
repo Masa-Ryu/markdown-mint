@@ -127,6 +127,43 @@ directories. Console diagnostics remain in each OS job log; temporary native
 log files are copied locally before cleanup and their tails are printed by
 the matrix diagnostic step.
 
+## Regression workflow
+
+`.github/workflows/regression.yml` runs the complete suites every day at 03:17
+JST, on demand through `workflow_dispatch`, and on pull requests that change
+the workflow, browser suites, native acceptance suites, or their runners. It is
+not a required check. It follows the same rules as CI: standard GitHub-hosted
+runners, read-only permissions, no artifacts or caches, and no ignored failures.
+
+| Job              | Runs on               | Validation                                                                    |
+| ---------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `browser`        | Linux                 | All seven `test:browser:*` suites, one job each.                              |
+| `extension-host` | Linux, Windows, macOS | `test:extension` on VS Code 1.90.0 (the `engines.vscode` minimum) and stable. |
+| `extension-pdf`  | Linux                 | `test:extension:pdf` from the repository and `test:extension:pdf:vsix`.       |
+
+`stable` is resolved when the job runs. The log line `VS Code version:` records
+the exact version. Browser suites use Linux only because they test the bundled
+Webview in Chromium; modifier keys and native paths are covered by the
+Extension Host jobs. PDF export on Windows and macOS, operating system IME, and
+assistive technology are not automated. Check them with the
+[manual release checklist](testing/release-checklist.md).
+
+When a scheduled run fails, reproduce the failing suite locally first. If the
+result is flaky, open an issue with the run URL, the conditions, and an owner.
+Do not skip a data-preservation test to restore a green run.
+
+### What the preservation tests guarantee
+
+- `tests/core/source-preservation.test.ts`: opening a document without editing
+  it returns the same bytes, for LF, CRLF, BOM, and missing final newlines.
+  Formatting is idempotent or refuses the document.
+- `tests/core/block-edit-preservation.test.ts`: editing one block changes only
+  that block's source, and deleting one keeps every other block and footnote.
+- `tests/webview/sync-convergence.test.ts`: 400 replayable interleavings of
+  local edits, external edits, and host answers never lose either side's input.
+- `tests/webview/table-history.test.ts`: each table operation is one undo step
+  that restores the exact source.
+
 ## Required checks on main
 
 After the CI jobs have completed successfully at least once, require these

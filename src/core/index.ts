@@ -631,6 +631,9 @@ function childrenOf(node: PMNode): PMNode[] {
   return children;
 }
 
+/** The nesting limit of markdown-it's default preset, for every profile. */
+const minimumParserNesting = 100;
+
 /**
  * Configure a markdown-it instance with the dialect options used by the core.
  * Hosts that need native markdown-it token rendering can use this instance and
@@ -647,6 +650,11 @@ export function configureMarkdownIt(
   md.options.linkify = false;
   md.options.typographer = false;
   md.options.breaks = false;
+  // Beyond this limit markdown-it skips the rest of the enclosing container,
+  // which hides later blocks from the model. Its CommonMark preset stops at 20,
+  // so a tenth list level used to swallow the remainder of the document.
+  const options = md.options as { maxNesting?: number };
+  options.maxNesting = Math.max(options.maxNesting ?? 0, minimumParserNesting);
   if (profile === "commonmark") {
     md.options.xhtmlOut = false;
     md.disable(["table", "strikethrough"]);
@@ -2422,8 +2430,24 @@ function parseInternal(
     }
     // A contiguous footnote-definition paragraph is source metadata, not
     // editable prose. Its exact slice remains in the neighbouring separator
-    // and the structured definition list on the snapshot.
-    if (isFootnoteDefinitionBlock(bodyForDetection)) continue;
+    // and the structured definition list on the snapshot. Without a previous
+    // block, the slice is already covered by the snapshot's leading source.
+    if (isFootnoteDefinitionBlock(bodyForDetection)) {
+      const previousParsed = parsedBlocks[parsedBlocks.length - 1];
+      if (previousParsed) {
+        const { block } = previousParsed;
+        const separator =
+          block.separator +
+          source.slice(previousParsed.sourceEndOffset, nextStart);
+        previousParsed.block = {
+          ...block,
+          source: block.body + separator,
+          separator,
+        };
+        previousParsed.sourceEndOffset = nextStart;
+      }
+      continue;
+    }
     parsedBlocks.push({
       node,
       block: {

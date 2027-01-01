@@ -1,0 +1,174 @@
+name: Regression
+
+# The complete suites and the VS Code compatibility matrix. These checks are
+# deliberately separate from the required pull request checks in ci.yml.
+on:
+  schedule:
+    # 03:17 JST every day, away from the busy start of the hour.
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+  # Validate changes to this workflow and the suites it runs before merging.
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/regression.yml
+      - scripts/test-*.mjs
+      - tests/browser/**
+      - tests/extension/integration/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: markdown-mint-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  browser:
+    name: browser (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [spacing, tables, blocks, mermaid, html-export, pdf-export, ai]
+    env:
+      MARKDOWN_MINT_VSCODE_VERSION: stable
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium and Linux dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the browser suite
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: npm run "test:browser:$SUITE"
+
+  extension-host:
+    name: extension-host (${{ matrix.os }}, VS Code ${{ matrix.vscode }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+        # The engines.vscode minimum and the release users receive today.
+        vscode: ["1.90.0", stable]
+    env:
+      MARKDOWN_MINT_VSCODE_VERSION: ${{ matrix.vscode }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check preinstalled Xvfb on Linux
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v xvfb-run; then
+            echo "::error::xvfb-run is missing from the ubuntu-24.04 runner image."
+            exit 1
+          fi
+
+      - name: Run Extension Host acceptance suite on Linux
+        if: runner.os == 'Linux'
+        env:
+          MARKDOWN_MINT_TEST_TMP: ${{ runner.temp }}/markdown-mint-extension
+        run: xvfb-run -a npm run test:extension
+
+      - name: Run Extension Host acceptance suite on Windows and macOS
+        if: runner.os != 'Linux'
+        env:
+          MARKDOWN_MINT_TEST_TMP: ${{ runner.temp }}/markdown-mint-extension
+        run: npm run test:extension
+
+      - name: Print native diagnostics
+        if: always()
+        run: |
+          if [[ -d output/extension-host ]]; then
+            while IFS= read -r log; do
+              echo "::group::$log"
+              tail -n 100 "$log"
+              echo "::endgroup::"
+            done < <(find output/extension-host -type f -name '*.log' | sort)
+          fi
+
+  extension-pdf:
+    name: extension-pdf
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MARKDOWN_MINT_VSCODE_VERSION: stable
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check preinstalled Xvfb
+        run: |
+          if ! command -v xvfb-run; then
+            echo "::error::xvfb-run is missing from the ubuntu-24.04 runner image."
+            exit 1
+          fi
+
+      - name: Install Playwright Chromium and Linux dependencies
+        run: npx playwright install --with-deps chromium
+
+      # Ubuntu 24.04 blocks the sandbox of browsers without an AppArmor profile.
+      # Allow it here so the extension keeps launching with its sandbox enabled.
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Run PDF export in the development host
+        run: xvfb-run -a npm run test:extension:pdf
+
+      - name: Build the VSIX
+        run: npm run package
+
+      - name: Run PDF export from the packaged VSIX
+        run: xvfb-run -a npm run test:extension:pdf:vsix
+
+      - name: Print native diagnostics
+        if: always()
+        run: |
+          if [[ -d output/extension-host ]]; then
+            while IFS= read -r log; do
+              echo "::group::$log"
+              tail -n 100 "$log"
+              echo "::endgroup::"
+            done < <(find output/extension-host -type f -name '*.log' | sort)
+          fi

@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { waitForServer } from "./wait-for-server.mjs";
 
 const repository = fileURLToPath(new URL("../..", import.meta.url));
 const output = resolve(repository, "output/playwright/mermaid-templates");
@@ -1797,18 +1798,35 @@ async function assertGanttPresentation(
           .matrixTransform(today.getScreenCTM())
           .matrixTransform(svg.getScreenCTM().inverse()).x;
       }
+      const labelSelector =
+        ".taskText, .taskTextOutsideLeft, .taskTextOutsideRight";
+      // The dialog scales the diagram down. Chromium then rounds the tiny glyph
+      // advances to whole pixels, which also widens getBBox() by an amount that
+      // depends on the installed fonts. Mermaid places labels at full size, so
+      // measure whether they fit at full size as well.
+      const scaledStyle = svg.style.cssText;
+      for (const [property, value] of [
+        ["width", `${viewBox[2]}px`],
+        ["height", `${viewBox[3]}px`],
+        ["max-width", "none"],
+        ["max-height", "none"],
+      ])
+        svg.style.setProperty(property, value, "important");
+      const fullSizeScale = svg.getScreenCTM().a;
+      const fullSizeLabelWidths = Array.from(
+        svg.querySelectorAll(labelSelector),
+        (element) => element.getBBox().width,
+      );
+      svg.style.cssText = scaledStyle;
       return {
         role: svg.getAttribute("aria-roledescription"),
         viewBox,
+        fullSizeScale,
+        fullSizeLabelWidths,
         screenBox: screenBox(svg),
         sections: Array.from(svg.querySelectorAll("rect.section"), paint),
         tasks: Array.from(svg.querySelectorAll("rect.task"), paint),
-        labels: Array.from(
-          svg.querySelectorAll(
-            ".taskText, .taskTextOutsideLeft, .taskTextOutsideRight",
-          ),
-          paint,
-        ),
+        labels: Array.from(svg.querySelectorAll(labelSelector), paint),
         titles: Array.from(
           svg.querySelectorAll(".titleText, .sectionTitle"),
           paint,
@@ -1841,6 +1859,10 @@ async function assertGanttPresentation(
       };
     });
   assert.equal(presentation.role, "gantt", label + ": wrong diagram role");
+  assert.ok(
+    Math.abs(presentation.fullSizeScale - 1) < 0.01,
+    label + ": labels were not measured at full size",
+  );
   assert.equal(
     presentation.tasks.length,
     expectedTaskCount,
@@ -1950,10 +1972,10 @@ async function assertGanttPresentation(
         label + ": outside-left task label overlaps its bar",
       );
     else {
+      const labelWidth = presentation.fullSizeLabelWidths[index];
       assert.ok(
-        labelBox.x >= taskBox.x - 2 &&
-          labelBox.x + labelBox.width <= taskBox.x + taskBox.width + 2,
-        label + ": inside task label does not fit its bar",
+        labelWidth <= task.box.width + 2,
+        `${label}: inside task label does not fit its bar: ${JSON.stringify({ labelWidth, text, task })}`,
       );
       assert.ok(
         Math.abs(
@@ -5083,14 +5105,7 @@ const server = spawn(process.execPath, ["tests/browser/server.mjs"], {
 let browser;
 let page;
 try {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    try {
-      if ((await fetch(baseUrl)).ok) break;
-    } catch {
-      /* starting */
-    }
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 50));
-  }
+  await waitForServer(baseUrl, server);
   const cspResponse = await fetch(baseUrl);
   assert.equal(cspResponse.status, 200, "browser CSP endpoint unavailable");
   const csp = cspResponse.headers.get("content-security-policy");

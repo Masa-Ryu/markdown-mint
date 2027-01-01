@@ -151,6 +151,10 @@ const vscode = vi.hoisted(() => {
     tabGroups: {
       all: [activeGroup, otherGroup],
       activeTabGroup: activeGroup,
+      async close(tab: unknown): Promise<boolean> {
+        closedTabs.push(tab);
+        return true;
+      },
       onDidChangeTabs(listener: () => void): Disposable {
         tabListeners.push(listener);
         return new Disposable(() => {
@@ -168,7 +172,12 @@ const vscode = vi.hoisted(() => {
     },
   };
   const commandCalls: Array<{ command: string; args: readonly unknown[] }> = [];
+  const closedTabs: unknown[] = [];
+  const registeredCommands = new Set<string>();
   const commands = {
+    async getCommands(): Promise<string[]> {
+      return [...registeredCommands];
+    },
     async executeCommand(
       command: string,
       ...args: readonly unknown[]
@@ -180,8 +189,9 @@ const vscode = vi.hoisted(() => {
   const setActiveTab = (
     input: unknown,
     group: typeof activeGroup = activeGroup,
+    isDirty = false,
   ): void => {
-    const tab = { input };
+    const tab = { input, isDirty };
     group.activeTab = tab;
     group.tabs = [tab];
   };
@@ -194,6 +204,9 @@ const vscode = vi.hoisted(() => {
     otherGroup.activeTab = undefined;
     otherGroup.tabs = [];
     commandCalls.length = 0;
+    closedTabs.length = 0;
+    registeredCommands.clear();
+    registeredCommands.add("reopenActiveEditorWith");
   };
 
   return {
@@ -217,6 +230,8 @@ const vscode = vi.hoisted(() => {
       activeGroup,
       otherGroup,
       commandCalls,
+      closedTabs,
+      registeredCommands,
       activeEditorListeners,
       visibleEditorListeners,
       tabListeners,
@@ -397,6 +412,40 @@ describe("openInMarkdownMint", () => {
     expect(vscode.__state.activeGroup.tabs).toHaveLength(1);
     expect(vscode.__state.document.getText()).toBe(before);
   });
+
+  it.each([
+    ["closes the clean text tab", false],
+    ["keeps the dirty text tab", true],
+  ])(
+    "opens Mint without the replace command in older VS Code and %s",
+    async (_label, isDirty) => {
+      vscode.__state.reset();
+      vscode.__state.registeredCommands.clear();
+      vscode.__state.setActiveTab(
+        new vscode.TabInputText(vscode.__state.uri),
+        vscode.__state.activeGroup,
+        isDirty,
+      );
+      const textTab = vscode.__state.activeGroup.activeTab;
+
+      await openInMarkdownMint(
+        asUri(vscode.__state.uri),
+        MARKDOWN_MINT_VIEW_TYPE,
+      );
+
+      expect(vscode.__state.commandCalls).toEqual([
+        {
+          command: "vscode.openWith",
+          args: [
+            vscode.__state.uri,
+            MARKDOWN_MINT_VIEW_TYPE,
+            { viewColumn: undefined, preview: false },
+          ],
+        },
+      ]);
+      expect(vscode.__state.closedTabs).toEqual(isDirty ? [] : [textTab]);
+    },
+  );
 
   it("ignores a delayed lens click after another document becomes active", async () => {
     vscode.__state.reset();
