@@ -46,6 +46,8 @@ Markdown Mint include strumenti aggiuntivi per lavorare con i documenti Markdown
 
 ✅Inserisci le immagini trascinandole dal Finder, da Esplora file di Windows o da Explorer di VS Code tenendo premuto il tasto **Maiusc**.
 
+✅Incolla uno screenshot o un'immagine copiata direttamente dagli appunti. Viene salvata in una cartella `images` accanto al documento.
+
 ✅Crea rapidamente riferimenti a immagini, URL e collegamenti interni con i suggerimenti automatici e la ricerca.
 
 ✅Esporta il documento corrente come HTML autonomo o PDF A4. L’esportazione in PDF utilizza un’installazione esistente di Chrome, Edge o Chromium.

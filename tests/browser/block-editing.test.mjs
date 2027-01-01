@@ -1788,6 +1788,89 @@ async function testSpreadsheetTablePasteHistory(page) {
   );
 }
 
+// Uses Chromium's real clipboard and keyboard shortcut. The harness has no
+// Extension Host, so the save result is delivered by the test.
+async function testClipboardImagePaste(page) {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+    origin: baseUrl,
+  });
+  const copy = (texts = {}) =>
+    page.evaluate(async (entries) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 4;
+      const png = await new Promise((done) => canvas.toBlob(done));
+      const item = { "image/png": png };
+      for (const [type, text] of Object.entries(entries))
+        item[type] = new Blob([text], { type });
+      await navigator.clipboard.write([new ClipboardItem(item)]);
+    }, texts);
+  const requests = () =>
+    page.evaluate(() =>
+      window.__markdownMintHarness.messages.filter(
+        (message) => message.type === "image-import",
+      ),
+    );
+  const paste = `${primaryLinkModifier}+v`;
+
+  const source = blocks("Before after", "Next");
+  await load(page, source);
+  await copy();
+  await caret(page, `${rich} > p:first-child`, 6);
+  await page.keyboard.press(paste);
+  await page.waitForFunction(() =>
+    window.__markdownMintHarness.messages.some(
+      (message) => message.type === "image-import",
+    ),
+  );
+  const [request] = await requests();
+  assert.match(request.fileName, /^image-\d{8}-\d{6}\.png$/);
+  assert.equal(request.mimeType, "image/png");
+  assert.match(request.base64, /^iVBORw0KGgo/);
+  assert.equal(await page.locator(`${rich} .mm-image-importing`).count(), 1);
+  await page.keyboard.type("!");
+  await page.evaluate(
+    ([requestId, fileName]) =>
+      window.postMessage(
+        {
+          protocolVersion: 1,
+          type: "image-import-result",
+          requestId,
+          success: true,
+          relativePath: `./images/${fileName}`,
+        },
+        "*",
+      ),
+    [request.requestId, request.fileName],
+  );
+  const image = `![image](./images/${request.fileName})`;
+  await page.locator(`${rich} .mm-image-importing`).waitFor({
+    state: "detached",
+  });
+  await page.keyboard.type("?");
+  await expectSource(page, blocks(`Before${image}!? after`, "Next"));
+  for (let step = 0; step < 3; step += 1) {
+    await page.keyboard.press(undoShortcut);
+    await settle(page);
+    if ((await saved(page)).markdown === source) break;
+  }
+  await expectSource(page, source);
+
+  // Spreadsheets put a picture of the cells next to the text and HTML.
+  await load(page, "Before");
+  await copy({
+    "text/plain": "Name\tScore\nAlice\t90",
+    "text/html":
+      "<table><tr><td>Name</td><td>Score</td></tr><tr><td>Alice</td><td>90</td></tr></table>",
+  });
+  await caret(page, `${rich} > p:first-child`, -1);
+  await page.keyboard.press(paste);
+  await expectSource(
+    page,
+    blocks("Before", "| Name | Score |\n| --- | --- |\n| Alice | 90 |"),
+  );
+  assert.equal((await requests()).length, 0);
+}
+
 async function testMergedHtmlTablePaste(page) {
   const source = blocks(
     "Before",
@@ -3811,9 +3894,13 @@ async function testRenderedTraversal(page) {
   const before = await saved(page);
   await caret(page, `${rich} > p:first-child`, -1);
   const kinds = [];
+  // ProseMirror repairs a selection reset by Chromium for 200 ms after focus,
+  // which hides a caret that jumps to the start of the document.
+  await page.waitForTimeout(250);
   const expectedTargets = ["details", "math-block", "protected-fence"];
   for (const [index, expectedKind] of expectedTargets.entries()) {
     await page.keyboard.press("ArrowRight");
+    await settle(page);
     const entered = await selection(page);
     kinds.push(entered.nodeKind ?? entered.parent);
     assert.equal(
@@ -3856,6 +3943,7 @@ async function testRenderedTraversal(page) {
     "details",
   ].entries()) {
     await page.keyboard.press("ArrowLeft");
+    await settle(page);
     const entered = await selection(page);
     assert.equal(entered.kind, "NodeSelection");
     assert.equal(entered.nodeKind, expectedKind);
@@ -4825,6 +4913,7 @@ async function main() {
       testWrappedVerticalNavigation,
       testTableNavigation,
       testSpreadsheetTablePasteHistory,
+      testClipboardImagePaste,
       testMergedHtmlTablePaste,
       testNestedBlockquoteTableNavigation,
       testCodeVerticalNavigation,

@@ -46,6 +46,8 @@ Markdown Mint 还提供了适用于实际 Markdown 文档编辑的工具：
 
 ✅按住 **Shift** 键，从访达、Windows 文件资源管理器或 VS Code 资源管理器拖入图片，即可将其插入文档。
 
+✅直接从剪贴板粘贴截图或复制的图片。图片会保存在文档旁边的 `images` 文件夹中。
+
 ✅借助自动建议和搜索，快速创建图片引用、URL 和内部链接。
 
 ✅将当前文档导出为独立的 HTML 或 A4 PDF。导出 PDF 需要已安装的 Chrome、Edge 或 Chromium。

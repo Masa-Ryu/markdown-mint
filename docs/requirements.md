@@ -1144,6 +1144,43 @@ completed successfully. Manual checks:
 - Remote SSH actual filesystem import: not tested.
 - operating-system IME interaction: not tested.
 
+## Clipboard image paste (0.10.0)
+
+Pasting in the Rich Editor imports PNG, JPEG, GIF, WebP, and SVG files from the
+clipboard through the same request queue, 10 MB limit, validation, and
+`./images` save path as a dropped file. Nothing is uploaded.
+
+- Text wins over pictures. Excel, Word, and similar applications add a picture
+  of the copied text, so an image is imported only when the clipboard has no
+  table and no text other than the names or paths of the copied files. An image
+  copied from a web page is saved locally instead of linking to its remote URL.
+- Chromium names every clipboard bitmap `image.png`. Such an image is saved as
+  `image-YYYYMMDD-HHMMSS.<ext>` in local time with the alt text `image`. An
+  image file copied in a file manager keeps its name.
+- The image is inserted at the caret, including in headings, lists, and table
+  cells. A selection is replaced only after the host has saved the image, and
+  only if it was not edited meanwhile, so a failure never loses text.
+- Text typed while the image is being saved stays after the image, and the caret
+  is mapped instead of moved.
+- Code blocks, raw blocks, and selections outside text show an error and change
+  nothing. Textareas and inputs keep their native paste behavior.
+- Undo removes the Markdown reference and keeps the saved file.
+
+Webview tests cover the clipboard priority, naming, selection, concurrent typing,
+failure, and insertion contexts. The browser block suite pastes a bitmap and a
+spreadsheet-like payload from Chromium's real clipboard with the keyboard.
+
+Checked in VS Code 1.151.1 on Linux with a bitmap written by the Chromium
+clipboard API: Ctrl+V saved and displayed the file, Ctrl+S stored the relative
+path, Ctrl+Z restored the text, and a spreadsheet-like payload became a table.
+Manual checks:
+
+- macOS and Windows screenshot tools: not tested.
+- image file copied in Finder or Windows Explorer: not tested.
+- real Excel, Word, and Google Sheets clipboards: not tested.
+- Remote SSH: not tested.
+- paste during an operating-system IME conversion: not tested.
+
 ## Alert inline editing refinement
 
 Alerts keep their existing visual design and raw Markdown representation while
@@ -2271,6 +2308,11 @@ This invariant is covered by the unit and Chromium block-navigation
 regressions, including the five required Markdown fixtures on Rich, dedicated
 Preview, and native-preview surfaces.
 
+Chromium can move the DOM selection around a non-editable block to the start of
+the document just after arrow navigation selects it. The first selection change
+after such a move is checked, and the block selection is restored before
+ProseMirror reads the reset as a caret move.
+
 ## Current top-level block-gap insertion invariant
 
 Navigation and insertion remain separate. Hovering the visual gap between
@@ -2444,8 +2486,8 @@ raised further because parsing and the editor model are recursive.
 
 ## Explicit limits
 
-Dropped images are copied beside the document; copying pasted image data is not
-implemented. Native IME and visual
+Dropped and pasted images are copied beside the document. Unused image files are
+not removed, and the folder and file name pattern are not configurable. Native IME and visual
 geometry require a manual check in a real editor window. Project formatter-file
 resolution targets local `file:` documents in the desktop Extension Host;
 Remote and Web workspace URI schemes are outside this scaffold. The acceptance

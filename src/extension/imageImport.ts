@@ -79,14 +79,14 @@ let temporaryFileSequence = 0;
  */
 export function decodeImageImportBase64(base64: string): Uint8Array {
   if (base64.length > MAX_IMAGE_IMPORT_BASE64_LENGTH)
-    throw new Error("The dropped image exceeds the 10 MB size limit.");
+    throw new Error("The image exceeds the 10 MB size limit.");
   if (base64.length === 0) return new Uint8Array(0);
   const byteLength = imageImportBase64ByteLength(base64);
   if (byteLength === undefined)
-    throw new Error("The dropped image data was not valid base64.");
+    throw new Error("The image data was not valid base64.");
 
   if (byteLength > MAX_IMAGE_IMPORT_BYTES)
-    throw new Error("The dropped image exceeds the 10 MB size limit.");
+    throw new Error("The image exceeds the 10 MB size limit.");
 
   const bytes = new Uint8Array(byteLength);
   let output = 0;
@@ -118,7 +118,7 @@ export function normalizeImageImportFileName(fileName: string): string {
     fileName.includes("/") ||
     fileName.includes("\\")
   )
-    throw new Error("The dropped image file name is not safe.");
+    throw new Error("The image file name is not safe.");
   return fileName;
 }
 
@@ -158,7 +158,7 @@ export async function readImageImportUri<Uri extends ImageImportUriLike>(
     resourceUri.length > MAX_RESOURCE_URL_LENGTH ||
     hasControlCharacter(resourceUri)
   )
-    throw new Error("The dropped image URI is not safe.");
+    throw new Error("The image URI is not safe.");
 
   const sourceUri = dependencies.parseUri(resourceUri);
   if (!sourceUri?.scheme || !dependencies.isWorkspaceResource(sourceUri))
@@ -167,7 +167,7 @@ export async function readImageImportUri<Uri extends ImageImportUriLike>(
     );
 
   const fileName = imageImportFileNameFromUri(sourceUri, resourceUri);
-  if (!fileName) throw new Error("The dropped image URI has no file name.");
+  if (!fileName) throw new Error("The image URI has no file name.");
   normalizeImageImportFileName(fileName);
   const mimeType = imageImportMimeTypeForFileName(fileName);
   if (!mimeType)
@@ -181,15 +181,15 @@ export async function readImageImportUri<Uri extends ImageImportUriLike>(
     (stat.type & IMAGE_IMPORT_FILE_TYPE_FILE) === 0 ||
     (stat.type & IMAGE_IMPORT_FILE_TYPE_DIRECTORY) !== 0
   )
-    throw new Error("The dropped image resource is not a file.");
+    throw new Error("The image resource is not a file.");
   if (!Number.isSafeInteger(stat.size) || stat.size < 0)
-    throw new Error("The dropped image resource has an invalid size.");
+    throw new Error("The image resource has an invalid size.");
   if (stat.size > MAX_IMAGE_IMPORT_BYTES)
-    throw new Error("The dropped image exceeds the 10 MB size limit.");
+    throw new Error("The image exceeds the 10 MB size limit.");
 
   const bytes = await dependencies.resource.readFile(sourceUri);
   if (bytes.byteLength > MAX_IMAGE_IMPORT_BYTES)
-    throw new Error("The dropped image exceeds the 10 MB size limit.");
+    throw new Error("The image exceeds the 10 MB size limit.");
   return { fileName, mimeType, bytes };
 }
 
@@ -266,9 +266,9 @@ export async function saveImageImportBytes<Uri extends ImageImportUriLike>(
   };
   let claimed = false;
   try {
-    if (bytes.byteLength === 0) throw new Error("The dropped image is empty.");
+    if (bytes.byteLength === 0) throw new Error("The image is empty.");
     if (bytes.byteLength > MAX_IMAGE_IMPORT_BYTES)
-      throw new Error("The dropped image exceeds the 10 MB size limit.");
+      throw new Error("The image exceeds the 10 MB size limit.");
     const safeFileName = normalizeImageImportFileName(fileName);
     validateImageType(safeFileName, mimeType);
     const documentDirectory = documentDirectoryUri(documentUri, dependencies);
@@ -339,7 +339,7 @@ function documentDirectoryUri<Uri extends ImageImportUriLike>(
     !documentUri.path.includes("/")
   )
     throw new Error(
-      "The Markdown document does not have a safe writable directory.",
+      "Save the Markdown document to a folder before importing images.",
     );
   return dependencies.joinPath(documentUri, "..");
 }
@@ -367,7 +367,7 @@ function relativeImagePath(fileName: string): string {
   try {
     return `./images/${encodeURIComponent(fileName)}`;
   } catch {
-    throw new Error("The dropped image file name is not safe.");
+    throw new Error("The image file name is not safe.");
   }
 }
 
@@ -403,7 +403,7 @@ function validateImageType(fileName: string, mimeType: string): void {
       "Only PNG, JPEG, GIF, WebP, and SVG images can be imported.",
     );
   if (!allowedMimeTypes.includes(mimeType.toLowerCase()))
-    throw new Error("The dropped image MIME type is not supported.");
+    throw new Error("The image MIME type is not supported.");
 }
 
 function base64Value(code: number): number {
@@ -412,7 +412,7 @@ function base64Value(code: number): number {
   if (code >= 48 && code <= 57) return code + 4;
   if (code === 43) return 62;
   if (code === 47) return 63;
-  throw new Error("The dropped image data was not valid base64.");
+  throw new Error("The image data was not valid base64.");
 }
 
 function isMissingFile(error: unknown): boolean {

@@ -46,6 +46,8 @@ Markdown Mint zawiera dodatkowe narzędzia przydatne w codziennej pracy z dokume
 
 ✅Wstawiaj obrazy, przeciągając je z Findera, Eksploratora Windows lub Eksploratora VS Code z wciśniętym klawiszem **Shift**.
 
+✅Wklej zrzut ekranu lub skopiowany obraz bezpośrednio ze schowka. Zostanie zapisany w folderze `images` obok dokumentu.
+
 ✅Szybko twórz odwołania do obrazów, adresy URL i linki wewnętrzne dzięki automatycznym podpowiedziom i wyszukiwaniu.
 
 ✅Eksportuj bieżący dokument jako samodzielny plik HTML lub PDF w formacie A4. Eksport do PDF korzysta z zainstalowanej przeglądarki Chrome, Edge lub Chromium.

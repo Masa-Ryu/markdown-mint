@@ -29,6 +29,7 @@ table into the release pull request or issue and fill it in there. Write
 | M9  | Themes             | Check a light, a dark, and a high-contrast theme.                                                                                | Text, focus rings, table handles, and Mermaid diagrams stay readable.                                |
 | M10 | Undo across modes  | Edit in Rich mode, switch to Source, and undo and redo repeatedly.                                                               | Each step matches one edit, and the final text equals the original.                                  |
 | M11 | Copilot (optional) | With a signed-in Copilot account, trigger a suggestion, accept it with Tab, and dismiss one with Escape.                         | Nothing is requested before consent. Accepting is one undo step. Suggestions stay hidden during IME. |
+| M12 | Image paste        | Paste a screenshot, an image file copied in the file manager, and a range of Excel cells.                                        | The images are saved in `images` and shown at the caret. The Excel range becomes a table.            |
 
 ## Record
 
@@ -45,3 +46,4 @@ table into the release pull request or issue and fill it in there. Write
 | M9  |         |                        |                             |        |                 |       |
 | M10 |         |                        |                             |        |                 |       |
 | M11 |         |                        |                             |        |                 |       |
+| M12 |         |                        |                             |        |                 |       |

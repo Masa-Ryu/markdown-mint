@@ -1,10 +1,16 @@
 import { Decoration, DecorationSet } from "prosemirror-view";
 import type { EditorView } from "prosemirror-view";
-import type { Node as PMNode, NodeType, Schema } from "prosemirror-model";
+import type {
+  Fragment,
+  Node as PMNode,
+  NodeType,
+  Schema,
+} from "prosemirror-model";
 import {
   Plugin,
   PluginKey,
   Selection,
+  TextSelection,
   type Transaction,
 } from "prosemirror-state";
 import {
@@ -22,6 +28,16 @@ export interface PendingImageImport {
   readonly position: number;
   /** True when the original point was deleted; position now means its mapped boundary. */
   readonly anchorDeleted: boolean;
+  /** Set for clipboard images, whose caret and selection stay with the user. */
+  readonly paste?: PendingImagePaste;
+}
+
+interface PendingImagePaste {
+  readonly alt: string;
+  /** End of the selection to replace once the image has been saved. */
+  readonly replaceTo: number;
+  /** Selected content at paste time; a later edit cancels the replacement. */
+  readonly replaced: Fragment;
 }
 
 export interface ImageImportPluginState {
@@ -41,6 +57,7 @@ type ImageImportTransactionMeta =
 interface ImageImportFileSource {
   readonly requestId: string;
   readonly file: File;
+  readonly fileName: string;
 }
 
 interface ImageImportUriSource {
@@ -154,35 +171,54 @@ export class ImageImportController {
         ? imageFiles.map((file) => ({
             requestId: this.newRequestId(),
             file,
+            fileName: file.name,
           }))
         : imageUris.map((source) => ({
             requestId: this.newRequestId(),
             resourceUri: source.resourceUri,
             fileName: source.fileName,
           }));
-    for (const source of sources) {
-      const fileName = "file" in source ? source.file.name : source.fileName;
-      this.pendingSources.set(source.requestId, source);
-      view.dispatch(
-        view.state.tr.setMeta(imageImportPluginKey, {
-          kind: "add",
-          request: {
-            requestId: source.requestId,
-            fileName,
-            position: insertionPosition,
-            anchorDeleted: false,
-          },
-        } satisfies ImageImportTransactionMeta),
-      );
-    }
-
-    // Read files in drop order. Host requests are therefore sent in the same
-    // order, while all positions are already present and can map through the
-    // first completed insertion.
-    this.readQueue = this.readQueue
-      .then(() => this.sendSourcesInOrder(view, sources))
-      .catch(() => undefined);
+    this.startImport(view, sources, (source) => ({
+      requestId: source.requestId,
+      fileName: source.fileName,
+      position: insertionPosition,
+      anchorDeleted: false,
+    }));
     return true;
+  }
+
+  /**
+   * Import clipboard images at the current selection. The selection is only
+   * replaced after the host has saved the image, so a failure loses no text.
+   */
+  handlePaste(view: EditorView, files: readonly File[]): void {
+    if (!this.options.canImport() || !this.options.postMessage) {
+      this.options.notify(
+        "Images can only be imported in the editable Rich editor.",
+      );
+      return;
+    }
+    const { from, to } = view.state.selection;
+    const imageType = this.options.schema.nodes.image;
+    if (!imageType || imageInsertionPosition(view, from, imageType) === null) {
+      this.options.notify(
+        "The image cannot be pasted here. Place the cursor in text and try again.",
+      );
+      return;
+    }
+    const replaced = view.state.doc.slice(from, to).content;
+    const now = new Date();
+    const sources = files.map((file) => {
+      const named = clipboardImageName(file, now);
+      return { requestId: this.newRequestId(), file, ...named };
+    });
+    this.startImport(view, sources, (source) => ({
+      requestId: source.requestId,
+      fileName: source.fileName,
+      position: from,
+      anchorDeleted: false,
+      paste: { alt: source.alt, replaceTo: to, replaced },
+    }));
   }
 
   handleResult(view: EditorView, result: ImageImportResultMessage): void {
@@ -194,9 +230,7 @@ export class ImageImportController {
     this.pendingSources.delete(result.requestId);
     if (!result.success) {
       this.finishWithoutDocumentChange(view, result.requestId);
-      this.options.notify(
-        result.message ?? "The dropped image could not be imported.",
-      );
+      this.options.notify(result.message ?? "The image could not be imported.");
       return;
     }
     if (!isSafeRelativeImagePath(result.relativePath)) {
@@ -213,14 +247,18 @@ export class ImageImportController {
     }
     const image = imageType.create({
       src: result.relativePath,
-      alt: defaultAltText(pending.fileName),
+      alt: pending.paste?.alt ?? defaultAltText(pending.fileName),
       title: null,
     });
-    const transaction = imageTransactionAt(view, pending.position, image);
+    const transaction = pending.paste
+      ? imagePasteTransaction(view, pending.position, pending.paste, image)
+      : imageTransactionAt(view, pending.position, image);
     if (!transaction) {
       this.finishWithoutDocumentChange(view, result.requestId);
       this.options.notify(
-        "The image could not be placed at the dropped position.",
+        pending.paste
+          ? "The image could not be placed at the pasted position."
+          : "The image could not be placed at the dropped position.",
       );
       return;
     }
@@ -244,7 +282,7 @@ export class ImageImportController {
     if (!pending) return false;
     this.pendingSources.delete(requestId);
     this.finishWithoutDocumentChange(view, requestId);
-    this.options.notify(message || "The dropped image could not be imported.");
+    this.options.notify(message || "The image could not be imported.");
     return true;
   }
 
@@ -267,6 +305,29 @@ export class ImageImportController {
   dispose(view?: EditorView): void {
     this.cancel(view);
     this.destroyed = true;
+  }
+
+  private startImport<Source extends ImageImportSource>(
+    view: EditorView,
+    sources: readonly Source[],
+    pendingRequest: (source: Source) => PendingImageImport,
+  ): void {
+    for (const source of sources) {
+      this.pendingSources.set(source.requestId, source);
+      view.dispatch(
+        view.state.tr.setMeta(imageImportPluginKey, {
+          kind: "add",
+          request: pendingRequest(source),
+        } satisfies ImageImportTransactionMeta),
+      );
+    }
+
+    // Read files in source order. Host requests are therefore sent in the same
+    // order, while all positions are already present and can map through the
+    // first completed insertion.
+    this.readQueue = this.readQueue
+      .then(() => this.sendSourcesInOrder(view, sources))
+      .catch(() => undefined);
   }
 
   private newRequestId(): string {
@@ -302,7 +363,7 @@ export class ImageImportController {
           protocolVersion: PROTOCOL_VERSION,
           type: "image-import",
           requestId: source.requestId,
-          fileName: source.file.name,
+          fileName: source.fileName,
           mimeType: imageMimeType(source.file),
           base64: bytesToBase64(bytes),
         };
@@ -311,7 +372,7 @@ export class ImageImportController {
         this.pendingSources.delete(source.requestId);
         this.finishWithoutDocumentChange(view, source.requestId);
         this.options.notify(
-          errorMessage(error, "The dropped image could not be read."),
+          errorMessage(error, "The image could not be read."),
         );
       }
     }
@@ -350,13 +411,28 @@ function applyImageImportTransaction(
   transaction: Transaction,
   value: ImageImportPluginState,
 ): ImageImportPluginState {
+  const meta = transaction.getMeta(imageImportPluginKey) as
+    ImageImportTransactionMeta | undefined;
   const pending: PendingImageImport[] = [];
   for (const candidate of value.pending) {
-    const mapped = transaction.mapping.mapResult(candidate.position, 1);
+    // A pasted image belongs before text typed at the caret while it is being
+    // saved, but after other images that finished at the same position.
+    const mapped = transaction.mapping.mapResult(
+      candidate.position,
+      candidate.paste && meta?.kind !== "finish" ? -1 : 1,
+    );
     pending.push({
       ...candidate,
       position: mapped.pos,
       anchorDeleted: candidate.anchorDeleted || mapped.deleted,
+      ...(candidate.paste
+        ? {
+            paste: {
+              ...candidate.paste,
+              replaceTo: transaction.mapping.map(candidate.paste.replaceTo, -1),
+            },
+          }
+        : {}),
     });
   }
   let decorations = value.decorations.map(transaction.mapping, transaction.doc);
@@ -372,8 +448,6 @@ function applyImageImportTransaction(
         pendingImageDecoration(candidate),
       ]);
   }
-  const meta = transaction.getMeta(imageImportPluginKey) as
-    ImageImportTransactionMeta | undefined;
   if (meta?.kind === "add") {
     pending.push(meta.request);
     decorations = decorations.add(transaction.doc, [
@@ -395,6 +469,67 @@ function applyImageImportTransaction(
     decorations = DecorationSet.empty;
   }
   return { pending, decorations };
+}
+
+/**
+ * Return the supported images of a clipboard that holds nothing but images.
+ * Spreadsheets and word processors add a picture of the copied text, so any
+ * real text or table keeps the existing text and table paste behavior.
+ */
+export function clipboardImageFiles(
+  clipboard: DataTransfer,
+  text: string,
+  html: string,
+): File[] {
+  let files: File[];
+  try {
+    files = Array.from(clipboard.files ?? []);
+  } catch {
+    return [];
+  }
+  const images = files.filter(isSupportedClipboardImage);
+  if (images.length === 0) return [];
+  // File managers put the copied names or paths next to the files.
+  const names = new Set(files.map((file) => file.name));
+  const onlyNames = text
+    .split(/\r\n?|\n/)
+    .map((line) => line.trim())
+    .every((line) => !line || names.has(line.split(/[/\\]/).at(-1) ?? ""));
+  return onlyNames && !htmlHasText(html, names) ? images : [];
+}
+
+function isSupportedClipboardImage(file: File): boolean {
+  return Object.values(MIME_BY_EXTENSION).includes(
+    imageMimeType(file).toLowerCase(),
+  );
+}
+
+function htmlHasText(html: string, names: ReadonlySet<string>): boolean {
+  if (!html) return false;
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  for (const ignored of body.querySelectorAll("style, script"))
+    ignored.remove();
+  const text = body.textContent?.trim() ?? "";
+  return Boolean(text) && !names.has(text);
+}
+
+/** Browsers call every clipboard bitmap `image.png`; give those a date name. */
+function clipboardImageName(
+  file: File,
+  now: Date,
+): { fileName: string; alt: string } {
+  const name = String(file.name ?? "");
+  if (name && !/^image\.[a-z]+$/i.test(name))
+    return { fileName: name, alt: defaultAltText(name) };
+  const mimeType = imageMimeType(file).toLowerCase();
+  const extension =
+    Object.entries(MIME_BY_EXTENSION).find(
+      ([, candidate]) => candidate === mimeType,
+    )?.[0] ?? ".png";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return { fileName: `image-${date}-${time}${extension}`, alt: "image" };
 }
 
 function filesFromDrop(event: DragEvent): File[] {
@@ -531,6 +666,40 @@ function imageTransactionAt(
   }
 }
 
+/**
+ * Insert a pasted image, replacing the original selection if it is unchanged.
+ * The current selection is only mapped, so typing can continue meanwhile.
+ */
+function imagePasteTransaction(
+  view: EditorView,
+  position: number,
+  paste: PendingImagePaste,
+  image: PMNode,
+): Transaction | null {
+  const { doc } = view.state;
+  const { replaceTo, replaced } = paste;
+  if (
+    replaceTo > position &&
+    replaceTo <= doc.content.size &&
+    doc.slice(position, replaceTo).content.eq(replaced)
+  ) {
+    try {
+      const transaction = view.state.tr
+        .delete(position, replaceTo)
+        .insert(position, image);
+      if (view.state.selection.from === position)
+        transaction.setSelection(
+          TextSelection.create(transaction.doc, position + image.nodeSize),
+        );
+      return transaction;
+    } catch {
+      // Keep the selected content and insert the image in front of it.
+    }
+  }
+  if (imageInsertionPosition(view, position, image.type) === null) return null;
+  return view.state.tr.insert(position, image);
+}
+
 function imageInsertionPosition(
   view: EditorView,
   position: number,
@@ -568,17 +737,17 @@ function pendingImageDecoration(request: PendingImageImport): Decoration {
       label.setAttribute("aria-live", "polite");
       return label;
     },
-    { key: request.requestId, side: 1 },
+    { key: request.requestId, side: request.paste ? -1 : 1 },
   );
 }
 
 async function readFileBytes(file: File): Promise<Uint8Array> {
   if (Number.isFinite(file.size) && file.size > MAX_IMAGE_IMPORT_BYTES)
-    throw new Error("The dropped image exceeds the 10 MB size limit.");
+    throw new Error("The image exceeds the 10 MB size limit.");
   const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
   if (bytes.byteLength > MAX_IMAGE_IMPORT_BYTES)
-    throw new Error("The dropped image exceeds the 10 MB size limit.");
+    throw new Error("The image exceeds the 10 MB size limit.");
   return bytes;
 }
 

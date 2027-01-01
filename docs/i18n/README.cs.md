@@ -46,6 +46,8 @@ Markdown Mint obsahuje další nástroje pro každodenní práci s dokumenty Mar
 
 ✅Vkládejte obrázky přetažením z Finderu, Průzkumníka Windows nebo Průzkumníka VS Code se stisknutou klávesou **Shift**.
 
+✅Vložte snímek obrazovky nebo zkopírovaný obrázek přímo ze schránky. Uloží se do složky `images` vedle dokumentu.
+
 ✅Pomocí automatických návrhů a vyhledávání rychle vytvářejte odkazy na obrázky, adresy URL a interní odkazy.
 
 ✅Exportujte aktuální dokument jako samostatné HTML nebo PDF ve formátu A4. Export do PDF používá nainstalovaný prohlížeč Chrome, Edge nebo Chromium.

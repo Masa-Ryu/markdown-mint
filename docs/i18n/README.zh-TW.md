@@ -46,6 +46,8 @@ Markdown Mint 還提供了適用於實際 Markdown 文件編輯的工具：
 
 ✅按住 **Shift** 鍵，從 Finder、Windows 檔案總管或 VS Code 檔案總管拖入圖片，即可將其插入文件。
 
+✅直接從剪貼簿貼上螢幕截圖或複製的圖片。圖片會儲存在文件旁的 `images` 資料夾中。
+
 ✅透過自動建議與搜尋，快速建立圖片參照、URL 和內部連結。
 
 ✅將目前的文件匯出為獨立的 HTML 或 A4 PDF。匯出 PDF 需要已安裝的 Chrome、Edge 或 Chromium。

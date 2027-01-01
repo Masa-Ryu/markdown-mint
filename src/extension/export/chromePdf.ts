@@ -454,7 +454,14 @@ export async function renderPdfWithChrome(
       await client.close().catch(() => undefined);
     }
     if (browserProcess) await cleanupProcess(browserProcess, timeoutMs);
-    await rm(profileDirectory, { recursive: true, force: true });
+    // Browser child processes can still write to the profile after the main
+    // process exits, which must not turn a finished export into an error.
+    await rm(profileDirectory, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 200,
+    });
   }
 }
 

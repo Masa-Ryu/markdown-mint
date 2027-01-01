@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0
+
+- Paste a screenshot or a copied image into the Rich editor with Ctrl+V or
+  Cmd+V. It is saved in the `images` folder next to the document and inserted at
+  the cursor. Clipboard content that also has text or a table, such as Excel
+  cells, is still pasted as text or a table.
+- Stop the caret from jumping to the start of the document when an arrow key
+  selects an equation or another rendered block.
+- Retry removing the temporary browser profile, so a finished PDF export no longer
+  reports an `ENOTEMPTY` error.
+- Ask to save the document first when an image is added to an unsaved file.
+
 ## 0.9.11
 
 - Stop showing "VS Code did not save the Markdown document" after Ctrl+S or

@@ -56,6 +56,8 @@ Markdown Mint includes additional tools for working with real-world Markdown doc
 
 ✅Insert images by dragging them in from Finder, Windows Explorer, or the VS Code Explorer while holding **Shift**\.
 
+✅Paste a screenshot or a copied image straight from the clipboard\. Markdown Mint saves it in an `images` folder next to your document\.
+
 ✅Quickly create image references, URLs, and internal links with automatic suggestions and search\.
 
 ✅Export Markdown as standalone HTML or A4 PDF from the current document\. PDF export uses an installed Chrome, Edge, or Chromium\.
