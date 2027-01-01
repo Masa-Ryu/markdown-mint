@@ -2417,6 +2417,25 @@ response consumes only the exact pending snapshot that was sent for that
 operation, so a replacement pending recovery cannot be deleted by a late host
 response.
 
+## Current text escaping invariant
+
+An edited block is regenerated from the model, so its literal text must be
+escaped without rewriting what the author typed. A character is escaped only
+where it would otherwise become syntax: block markers at the start of a
+paragraph line, delimiters that could pair, brackets that could form a link,
+task, footnote, or TOC, and text that would read as HTML, an entity, or an
+emoji. Headings and table cells have no block markers in their first line.
+Literal `[text]` stays escaped while the document defines link references.
+Unchanged blocks still keep their exact source. Redundant escapes in an edited
+block are removed, including ones typed by hand such as `\#123`.
+
+## Current nesting limit invariant
+
+Markdown-it stops at 100 nested block levels, which is about 50 list levels.
+Blocks beyond the limit become one read-only source block inside the deepest
+parsed container, and every following block stays in the model. The limit is not
+raised further because parsing and the editor model are recursive.
+
 ## Explicit limits
 
 Dropped images are copied beside the document; copying pasted image data is not

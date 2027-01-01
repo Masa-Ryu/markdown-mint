@@ -634,6 +634,48 @@ function childrenOf(node: PMNode): PMNode[] {
 /** The nesting limit of markdown-it's default preset, for every profile. */
 const minimumParserNesting = 100;
 
+const nestingGuardedMarkdownIt = new WeakSet<MarkdownIt>();
+
+/**
+ * markdown-it skips to the end of the enclosing range once its nesting limit
+ * is reached. Inside a list that range is the rest of the document, so every
+ * later block would be missing from the model and deleted by the next edit.
+ * Keep the lines owned by the deepest container as one source token instead,
+ * and let the outer containers continue with the following line. The limit
+ * itself stays because block parsing and the editor model are recursive.
+ */
+function preserveBlocksBeyondNestingLimit(md: MarkdownIt): void {
+  if (nestingGuardedMarkdownIt.has(md)) return;
+  nestingGuardedMarkdownIt.add(md);
+
+  const tokenize = md.block.tokenize.bind(md.block);
+  md.block.tokenize = (state, startLine, endLine) => {
+    const limit =
+      (md.options as { maxNesting?: number }).maxNesting ??
+      minimumParserNesting;
+    if (state.level < limit) {
+      tokenize(state, startLine, endLine);
+      return;
+    }
+
+    const start = state.skipEmptyLines(startLine);
+    let end = start;
+    for (let line = start; line < endLine; line += 1) {
+      if (state.isEmpty(line)) continue;
+      if (state.sCount[line]! < state.blkIndent) break;
+      end = line + 1;
+    }
+    state.line = end;
+    if (end === start) return;
+
+    const token = state.push("deep_nesting", "", 0);
+    token.map = [start, end];
+    token.content = state.getLines(start, end, state.blkIndent, false);
+    state.tight = true;
+    if (end < endLine && state.isEmpty(end)) state.line = end + 1;
+  };
+}
+
 /**
  * Configure a markdown-it instance with the dialect options used by the core.
  * Hosts that need native markdown-it token rendering can use this instance and
@@ -646,13 +688,13 @@ export function configureMarkdownIt(
   profile: Profile = "github",
 ): MarkdownIt {
   trackInlineTokenSources(md);
+  preserveBlocksBeyondNestingLimit(md);
   md.options.html = true;
   md.options.linkify = false;
   md.options.typographer = false;
   md.options.breaks = false;
-  // Beyond this limit markdown-it skips the rest of the enclosing container,
-  // which hides later blocks from the model. Its CommonMark preset stops at 20,
-  // so a tenth list level used to swallow the remainder of the document.
+  // Blocks beyond this limit are kept as source rather than parsed further.
+  // The CommonMark preset stops at 20, which is only ten list levels.
   const options = md.options as { maxNesting?: number };
   options.maxNesting = Math.max(options.maxNesting ?? 0, minimumParserNesting);
   if (profile === "commonmark") {
@@ -1159,7 +1201,7 @@ function inlineTokenSource(token: MarkdownToken): string | null {
     // Markdown syntax when the pair is rendered again. This is deliberately
     // based on the semantic token value rather than blindly copying markup:
     // the latter is only a summary for some escape/entity tokens.
-    return escapeMarkdownText(literalTokenText(token), false, false);
+    return escapeAllMarkdownText(literalTokenText(token));
   }
   if (
     token.type === "html_inline" ||
@@ -2695,39 +2737,224 @@ export function parseMarkdown(
   return snapshot;
 }
 
+/** Escape every character that can be Markdown syntax in any context. */
+function escapeAllMarkdownText(value: string): string {
+  return value
+    .replace(/[\\`*_[\]<>#\-+.!~$:=&()]/g, "\\$&")
+    .replace(/(?<=\n)[ \t]+/g, (indentation) =>
+      // The block parser would trim this indentation from a continued line.
+      indentation.replace(/ /g, "&#32;").replace(/\t/g, "&#9;"),
+    );
+}
+
+/** What the text of one paragraph, heading, or table cell can run into. */
+interface InlineEscapeContext {
+  table: boolean;
+  heading: boolean;
+  /** Delimiters that occur once in the block and so can never form a pair. */
+  unpaired: ReadonlySet<string>;
+}
+
+const pairedDelimiters = ["*", "_", "~", "$"] as const;
+
+function inlineEscapeContext(
+  node: PMNode,
+  table: boolean,
+): InlineEscapeContext {
+  const unpaired = new Set<string>();
+  const text = node.textContent;
+  const candidates = pairedDelimiters.filter((delimiter) =>
+    text.includes(delimiter),
+  );
+  if (candidates.length > 0) {
+    // Marks are written as delimiters too, while attributes hold destinations,
+    // titles, and raw source that a math or emphasis span could reach into.
+    let written = text;
+    const addAttributes = (attrs: Record<string, unknown>): void => {
+      for (const value of Object.values(attrs))
+        if (typeof value === "string") written += value;
+    };
+    node.descendants((child) => {
+      addAttributes(child.attrs);
+      for (const mark of child.marks) {
+        addAttributes(mark.attrs);
+        if (mark.type.name === "strong" || mark.type.name === "em")
+          written += "**";
+        else if (mark.type.name === "strike") written += "~~";
+      }
+    });
+    for (const delimiter of candidates)
+      if (written.indexOf(delimiter) === written.lastIndexOf(delimiter))
+        unpaired.add(delimiter);
+  }
+  return { table, heading: node.type.name === "heading", unpaired };
+}
+
+/**
+ * Whether the document being serialized may define link references. Literal
+ * `[text]` is only safe without them, so an unknown document counts as having
+ * some. Nested Details bodies inherit the answer of the whole document.
+ */
+let referencesPossible: boolean | undefined;
+
+const referenceDefinitionHint = /\][ \t]*:/;
+
+interface TextPosition {
+  /** The text begins a line of its block. */
+  lineStart: boolean;
+  /** The text is written inside a link label. */
+  linkLabel: boolean;
+  /** First character after the text; undefined when the block ends there. */
+  following: string | undefined;
+}
+
+/** Offsets that would start a block if this line were written unescaped. */
+function blockSyntaxOffsets(line: string): number[] {
+  // A table delimiter row turns the preceding line into a table header.
+  if (/^[|:\- \t]*-[|:\- \t]*$/.test(line))
+    return Array.from(line.matchAll(/[-:]/g), (match) => match.index);
+  const ordered = line.match(/^\d{1,9}(?=[.)](?:[ \t]|$))/);
+  if (ordered) return [ordered[0].length];
+  return /^(?:>|:|#{1,6}(?:[ \t]|$)|[-+*](?:[ \t]|$)|\+{3,}[ \t]*$|=+[ \t]*$)/.test(
+    line,
+  )
+    ? [0]
+    : [];
+}
+
+/** True when `[` at `offset` cannot start a link, task, footnote, or TOC. */
+function isPlainBracket(
+  value: string,
+  offset: number,
+  following: string | undefined,
+): boolean {
+  if (referencesPossible !== false || value[offset - 1] === "[") return false;
+  const match = /^\[([^[\]\n]*)\]/.exec(value.slice(offset));
+  if (!match) return false;
+  const label = match[1]!;
+  if (/^(?:[\^!].*|[ \txX~]?|_?TOC_?)$/i.test(label)) return false;
+  const next = value[offset + match[0].length] ?? following;
+  return next === undefined || !"([:".includes(next);
+}
+
+/** True when a run of `*`, `_`, or `~` can neither open nor close a span. */
+function isInertDelimiter(value: string, offset: number): boolean {
+  const character = value[offset]!;
+  let start = offset;
+  let end = offset + 1;
+  while (value[start - 1] === character) start -= 1;
+  while (value[end] === character) end += 1;
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  // Spaces that lead a line are written as entities, which are punctuation to
+  // the delimiter rules, so a visible character has to precede the space.
+  if (/[^ \t\n][ \t]+$/.test(before.slice(-64)) && /^[ \t\n]/.test(after))
+    return true;
+  return (
+    character === "_" &&
+    /[\p{L}\p{N}]$/u.test(before.slice(-2)) &&
+    /^[\p{L}\p{N}]/u.test(after.slice(0, 2))
+  );
+}
+
+/**
+ * Escape only the characters that would otherwise be read as Markdown where
+ * they stand, so an edited block stays close to what its author wrote. Text
+ * that ends before its meaning is settled is treated as syntax.
+ */
 function escapeMarkdownText(
   value: string,
-  table = false,
-  initialLineStart = true,
+  context: InlineEscapeContext,
+  position: TextPosition,
 ): string {
-  let result = value.replace(/\\/g, "\\\\");
-  let escaped = "";
-  // Escape punctuation that can change a paragraph's block shape when a
-  // user inserts it at the beginning of a line (headings, lists, quotes,
-  // thematic breaks, directives, and setext headings). Escaping is valid in
-  // all inline contexts and keeps parse(serialize(doc)) structurally stable.
-  const markdownPunctuation = "`*_[]<>#-+.!~$:=&()";
-  let lineStart = initialLineStart;
-  for (const character of result) {
+  let output = "";
+  let lineStart = position.lineStart;
+  // Heading and cell content follows a marker, so nothing in it starts a block.
+  let blockLine = !context.heading && !context.table;
+  let blockOffsets = new Set<number>();
+  const markLine = (offset: number): void => {
+    const end = value.indexOf("\n", offset);
+    const line = value.slice(offset, end < 0 ? undefined : end);
+    blockOffsets = new Set(
+      blockLine ? blockSyntaxOffsets(line).map((entry) => entry + offset) : [],
+    );
+  };
+  if (lineStart) markLine(0);
+
+  const isSyntax = (character: string, offset: number): boolean => {
+    if (blockOffsets.has(offset)) return true;
+    const next = value[offset + 1];
+    switch (character) {
+      case "\\":
+        return next === undefined || /[\n!-/:-@[-`{-~]/.test(next);
+      case "`":
+        return true;
+      case "$":
+        return !context.unpaired.has(character);
+      case "*":
+      case "_":
+      case "~":
+        return (
+          !context.unpaired.has(character) && !isInertDelimiter(value, offset)
+        );
+      case "[":
+        return (
+          position.linkLabel ||
+          !isPlainBracket(value, offset, position.following)
+        );
+      case "]":
+        return position.linkLabel;
+      case "!":
+        // A link directly after `!` would become an image.
+        return next === undefined && position.following === "[";
+      case "<":
+        return next === undefined || !/[ \t\n=]/.test(next);
+      case "&":
+        return /^&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]{1,31});/i.test(
+          value.slice(offset, offset + 40),
+        );
+      case ":": {
+        const shortcode = /^:([\w+-]+):/.exec(value.slice(offset, offset + 80));
+        return shortcode !== null && !/^\d+$/.test(shortcode[1]!);
+      }
+      case "-":
+      case "+":
+        return value[offset - 1] === "{";
+      case "#":
+        // A trailing run of `#` closes an ATX heading and disappears.
+        return (
+          context.heading &&
+          /(?:^|[ \t])#*$/.test(value.slice(0, offset)) &&
+          /^#+[ \t]*(?:\n|$)/.test(value.slice(offset))
+        );
+      case "|":
+        return context.table;
+      default:
+        return false;
+    }
+  };
+
+  for (let offset = 0; offset < value.length; offset += 1) {
+    const character = value[offset]!;
     if (lineStart && character === " ") {
       // Three leading spaces are indentation in Markdown. Numeric entities
       // retain the actual ASCII space in the PM document without creating a
       // code block or being trimmed by the block parser.
-      escaped += "&#32;";
+      output += "&#32;";
       continue;
     }
     if (lineStart && character === "\t") {
-      escaped += "&#9;";
+      output += "&#9;";
       continue;
     }
-    escaped += markdownPunctuation.includes(character)
-      ? `\\${character}`
-      : character;
+    output += isSyntax(character, offset) ? `\\${character}` : character;
     lineStart = character === "\n";
+    if (lineStart) {
+      blockLine = true;
+      markLine(offset + 1);
+    }
   }
-  result = escaped;
-  if (table) result = result.replace(/\|/g, "\\|");
-  return result.replace(/\n/g, "\n");
+  return output;
 }
 
 function serializeCodeSpan(value: string, table = false): string {
@@ -2841,9 +3068,9 @@ function serializeInlineMarkFallback(
   code: boolean,
   table: boolean,
 ): string {
-  let output = code
-    ? `<code>${escapeMarkdownText(value, table, false)}</code>`
-    : escapeMarkdownText(value, table, false);
+  const escaped = escapeAllMarkdownText(value);
+  const text = table ? escaped.replace(/\|/g, "\\|") : escaped;
+  let output = code ? `<code>${text}</code>` : text;
   for (let index = marks.length - 1; index >= 0; index -= 1) {
     const tag = inlineMarkTag(marks[index]!);
     if (!tag) continue;
@@ -2930,11 +3157,13 @@ function trimTrailingDelimiterBoundary(
 
 function serializeInlineMarked(
   node: PMNode,
-  table: boolean,
+  context: InlineEscapeContext,
   ignoredLink?: Mark,
   baseMarks: readonly Mark[] = [],
   initialLineStart = true,
 ): string {
+  const { table } = context;
+  const linkLabel = ignoredLink !== undefined;
   const children = childrenOf(node);
   let output = "";
   let lineStart = initialLineStart;
@@ -3067,7 +3296,7 @@ function serializeInlineMarked(
       closeTo(surroundingMarks);
       const inner = serializeInlineMarked(
         node.copy(Fragment.fromArray(children.slice(index, end))),
-        table,
+        context,
         childLink,
         surroundingMarks,
         lineStart,
@@ -3094,7 +3323,7 @@ function serializeInlineMarked(
         active.some((mark, index) => !mark.eq(targetMarks[index]!));
       if (leadingBreaks && marksChange) {
         closeTo([]);
-        output += escapeMarkdownText(leadingBreaks, table, lineStart);
+        output += leadingBreaks;
         lineStart = leadingBreaks.endsWith("\n");
         value = value.slice(leadingBreaks.length);
       }
@@ -3171,7 +3400,11 @@ function serializeInlineMarked(
           targetMarks.some((target) => target.eq(mark)),
         );
         closeTo(prefixMarks);
-        output += escapeMarkdownText(prefix, table, lineStart);
+        output += escapeMarkdownText(prefix, context, {
+          lineStart,
+          linkLabel,
+          following: firstCodePoint(value),
+        });
         lineStart = prefix.endsWith("\n");
       }
       const suffixMarks = targetMarks.filter((mark) =>
@@ -3182,7 +3415,13 @@ function serializeInlineMarked(
       if (body) {
         let text = code
           ? serializeCodeSpan(body, table)
-          : escapeMarkdownText(body, table, lineStart);
+          : escapeMarkdownText(body, context, {
+              lineStart,
+              linkLabel,
+              following:
+                firstCodePoint(trailingSuffix) ??
+                boundaryCharacter(children[index + 1], true),
+            });
         const link = child.marks.find(
           (mark) => mark.type.name === "link" && !ignoredLink?.eq(mark),
         );
@@ -3197,7 +3436,11 @@ function serializeInlineMarked(
       }
       if (trailingSuffix) {
         closeTo(suffixMarks);
-        output += escapeMarkdownText(trailingSuffix, table, lineStart);
+        output += escapeMarkdownText(trailingSuffix, context, {
+          lineStart,
+          linkLabel,
+          following: boundaryCharacter(children[index + 1], true),
+        });
         lineStart = trailingSuffix.endsWith("\n");
       }
     } else {
@@ -3245,7 +3488,7 @@ function serializeInlineMarked(
         if (raw) lineStart = raw.endsWith("\n");
       } else {
         closeTo([]);
-        output += serializeInlineMarked(child, table);
+        output += serializeInlineMarked(child, context);
         if (output) lineStart = output.endsWith("\n");
       }
     }
@@ -3255,7 +3498,7 @@ function serializeInlineMarked(
 }
 
 function serializeInline(node: PMNode, table = false): string {
-  return serializeInlineMarked(node, table);
+  return serializeInlineMarked(node, inlineEscapeContext(node, table));
 }
 
 /**
@@ -4274,6 +4517,26 @@ export function serializeMarkdown(
   previous?: MarkdownSnapshot,
 ): string {
   if (previous?.doc && doc.eq(previous.doc)) return previous.source;
+  const outer = referencesPossible;
+  referencesPossible ??=
+    !previous ||
+    referenceDefinitionHint.test(previous.source) ||
+    childrenOf(doc).some(
+      (node) =>
+        node.type.name === "details" &&
+        referenceDefinitionHint.test(String(node.attrs.source ?? "")),
+    );
+  try {
+    return serializeChangedMarkdown(doc, previous);
+  } finally {
+    referencesPossible = outer;
+  }
+}
+
+function serializeChangedMarkdown(
+  doc: PMNode,
+  previous?: MarkdownSnapshot,
+): string {
   if (!previous) {
     const metadata = documentMetadata.get(doc);
     if (
