@@ -12,6 +12,11 @@
   reports an `ENOTEMPTY` error.
 - Ask to save the document first when an image is added to an unsaved file.
 
+## 0.9.11
+
+- Stop showing "VS Code did not save the Markdown document" after Ctrl+S or
+  Cmd+S saved the file. A save that really fails is still reported.
+
 ## 0.9.10
 
 - Stop adding a backslash to every symbol in an edited block. Text such as

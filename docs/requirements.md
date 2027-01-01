@@ -870,6 +870,12 @@ Format-on-save uses the existing VS Code save lifecycle and does not alter the
 user's auto-save setting. Real save failures are recorded in the Markdown Mint
 Output channel and surfaced through VS Code's error notification.
 
+VS Code also handles the Cmd/Ctrl+S forwarded from the webview. While that save
+runs its participants, it refuses `TextDocument.save()` with `false`. This is
+not a failure: Markdown Mint waits up to 10 seconds for the running save,
+without blocking edit synchronization, and reports a failure only if the
+document is still unsaved (Issue #169).
+
 Recovery state is retained independently of the editor DOM. The root recovery
 slot belongs to the current draft; a structured draft that cannot be restored
 automatically is moved to a separate `pendingRecovery` slot before later input
