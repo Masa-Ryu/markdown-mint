@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- Paste a screenshot or a copied image into the Rich editor with Ctrl+V or
+  Cmd+V. It is saved in the `images` folder next to the document and inserted at
+  the cursor. Clipboard content that also has text or a table, such as Excel
+  cells, is still pasted as text or a table.
+- Ask to save the document first when an image is added to an unsaved file.
+
 ## 0.9.10
 
 - Stop adding a backslash to every symbol in an edited block. Text such as
