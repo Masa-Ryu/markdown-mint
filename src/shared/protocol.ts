@@ -217,6 +217,14 @@ export interface ImageImportResultMessage {
   readonly message?: string;
 }
 
+/** The staged Git content that the editor compares the document against. */
+export interface GitBaselineMessage {
+  readonly protocolVersion: typeof PROTOCOL_VERSION;
+  readonly type: "git-baseline";
+  /** Omitted when there is nothing to compare, such as an untracked file. */
+  readonly markdown?: string;
+}
+
 export interface ReadyMessage {
   readonly protocolVersion: typeof PROTOCOL_VERSION;
   readonly type: "ready";
@@ -362,6 +370,7 @@ export type HostMessage =
   | ClipboardResultMessage
   | WorkspaceFileSearchResultMessage
   | ImageImportResultMessage
+  | GitBaselineMessage
   | ErrorMessage;
 
 export function isMarkdownProfile(value: unknown): value is MarkdownProfile {
@@ -511,6 +520,8 @@ export function isHostMessage(value: unknown): value is HostMessage {
       );
     return value.relativePath === undefined;
   }
+  if (value.type === "git-baseline")
+    return optionalSafeMarkdownSource(value.markdown);
   if (value.type === "error") {
     return (
       typeof value.message === "string" && optionalString(value.operationId)

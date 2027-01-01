@@ -62,6 +62,8 @@ Markdown Mint includes additional tools for working with real-world Markdown doc
 
 ✅Export Markdown as standalone HTML or A4 PDF from the current document\. PDF export uses an installed Chrome, Edge, or Chromium\.
 
+✅See what changed compared with the version staged in Git\. Added, modified, and deleted content is marked beside the text, down to list items and table rows\.
+
 ✅Get optional GitHub Copilot suggestions for prose, code blocks, and Mermaid, and press **Tab** to accept them\. Suggestions start only after you enable them, send text around the cursor to Copilot, and may consume Copilot usage\. They require VS Code 1\.91 or later\.
 
 ## Markdown stays Markdown

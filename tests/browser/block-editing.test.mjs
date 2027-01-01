@@ -3882,6 +3882,30 @@ async function testNestedDetailsAndComposition(page) {
   await noEdits(page, before, "composition/cancel title event sequence");
 }
 
+async function testStartAfterRenderedSelection(page) {
+  await load(page, blocks("Before", "$$\nx^2\n$$", "After"));
+  const first = page.locator(`${rich} > p:first-child`);
+  const moves = {
+    click: () => first.click({ position: { x: 0, y: 5 } }),
+    keyboard: () =>
+      page.keyboard.press(
+        process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home",
+      ),
+  };
+  for (const [name, move] of Object.entries(moves)) {
+    await caret(page, `${rich} > p:first-child`, -1);
+    await page.keyboard.press("ArrowRight");
+    assert.equal((await selection(page)).kind, "NodeSelection");
+    await move();
+    await page.waitForTimeout(50);
+    const moved = await page.evaluate(() => {
+      const { selection: current } = window.markdownMint.view.state;
+      return [current.empty, current.from];
+    });
+    assert.deepEqual(moved, [true, 1], `${name} did not reach the start`);
+  }
+}
+
 async function testRenderedTraversal(page) {
   const source = blocks(
     "Before",
@@ -4929,6 +4953,7 @@ async function main() {
       testWorkspaceFileAutocompleteLoading,
       testVerticalGoalAndEmptyEdges,
       testNestedDetailsAndComposition,
+      testStartAfterRenderedSelection,
       testRenderedTraversal,
       testDetailsHeader,
       testDetailsBetweenEscapedBackticks,

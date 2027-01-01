@@ -598,6 +598,48 @@ textarea:focus-visible {
   outline: none;
 }
 
+/* Git change markers sit beside the document in their own layer. The colors
+ * are the ones VS Code uses in its text editor; the shape also differs, so a
+ * marker can be recognized without color. */
+.mm-git-changes {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.mm-git-change {
+  position: absolute;
+  forced-color-adjust: none;
+}
+.mm-git-change[data-change="added"] {
+  background: var(
+    --vscode-editorGutter-addedBackground,
+    var(--vscode-gitDecoration-addedResourceForeground, #2ea043)
+  );
+}
+.mm-git-change[data-change="modified"] {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--mm-git-modified) 0 3px,
+    transparent 3px 5px
+  );
+  --mm-git-modified: var(
+    --vscode-editorGutter-modifiedBackground,
+    var(--vscode-gitDecoration-modifiedResourceForeground, #0078d4)
+  );
+}
+.mm-git-change[data-change^="deleted"] {
+  width: 0;
+  height: 0;
+  margin-top: -5px;
+  border-block: 5px solid transparent;
+  border-inline-start: 7px solid
+    var(
+      --vscode-editorGutter-deletedBackground,
+      var(--vscode-gitDecoration-deletedResourceForeground, #f85149)
+    );
+}
+
 /* Table controls are an editor-only overlay. Geometry is measured from the
  * actual cell grid; these layers never reserve space or alter source layout. */
 .mm-table-controls,

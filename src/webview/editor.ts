@@ -185,6 +185,7 @@ import {
   ImageImportController,
   type ImageImportControllerOptions,
 } from "./imageImport";
+import { GitChangesController } from "./gitChanges";
 import {
   ModalCancelBehavior,
   type DialogCancelReason,
@@ -2598,6 +2599,7 @@ export class MarkdownEditorApp {
   >();
   private readonly imageImport: ImageImportController;
   private readonly aiSuggestions: AiSuggestionsController;
+  private readonly gitChanges: GitChangesController;
   private mermaidAiSuggestions: MermaidAiSuggestionsController | undefined;
   private aiSuggestionState: AiSuggestionState | undefined;
   private copilotButton?: HTMLButtonElement;
@@ -3141,6 +3143,10 @@ export class MarkdownEditorApp {
     this.tooltip.id = "mm-tooltip";
     this.root.append(this.tooltip);
     this.installTooltipHandlers();
+    this.gitChanges = new GitChangesController(richPanel, {
+      markdown: () => this.currentMarkdown(),
+      profile: () => this.profile,
+    });
 
     this.view = new EditorView(editorMount, {
       state: this.createState(initial.markdown, {
@@ -3484,6 +3490,7 @@ export class MarkdownEditorApp {
     this.previewEnhancer = undefined;
     this.bodyNavigation?.destroy();
     this.imageImport.dispose(this.view);
+    this.gitChanges.destroy();
     this.view.destroy();
   }
 
@@ -3530,6 +3537,7 @@ export class MarkdownEditorApp {
       createRenderingPlugin(() => this.profile),
       this.imageImport.plugin,
       this.aiSuggestions.plugin,
+      this.gitChanges.plugin,
       keymap(this.createKeymap()),
       tableEditing(),
       createTableNumberingPlugin(),
@@ -4639,6 +4647,7 @@ export class MarkdownEditorApp {
     options: DerivedViewsOptions = {},
   ): void {
     this.invalidateDerivedViews();
+    this.gitChanges.documentChanged();
     this.refreshDerivedViews(markdown, fallbackHtml, options);
   }
 
@@ -4653,6 +4662,7 @@ export class MarkdownEditorApp {
       revision,
     };
     this.syncSourceValue(markdown);
+    this.gitChanges.documentChanged();
     if (this.mode === "preview") this.schedulePreviewFrame();
     this.scheduleCompatibilityInspection();
   }
@@ -11424,6 +11434,8 @@ export class MarkdownEditorApp {
       this.invalidateAiSuggestions();
       this.clipboardAvailable = message.clipboardAvailable === true;
       this.receivePreview(message);
+    } else if (message.type === "git-baseline") {
+      this.gitChanges.setBaseline(message.markdown);
     } else if (message.type === "export-html-command") {
       this.requestHtmlExport();
     } else if (message.type === "export-pdf-command") {

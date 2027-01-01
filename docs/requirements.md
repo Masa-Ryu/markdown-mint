@@ -18,6 +18,43 @@ system IME candidate UI remains unverified.
 | R07         | GitHub and GitLab profiles                       | `github`, `gitlab`, and `commonmark` are validated protocol/profile values. Profile settings reach the editor, dedicated preview, and native adapter. The 0.0.3 native acceptance suite verified GitHub versus CommonMark table output; GitLab-specific fixtures remain a follow-up compatibility check.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | R08         | Safe formatting and format-on-save               | Prettier runs with the bundled Markdown parser/plugin, after/before core validation, project `.prettierrc` JSON/YAML options, `.editorconfig` EOL settings, `.prettierignore`, and explicit extension option overrides. Save-time failures leave the source unchanged, write diagnostics to the Markdown Mint output channel, and use a standard VS Code error notification when user action is required. The VS Code auto-save setting is not changed by the extension.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
+## Issue #166 Git change markers (0.11.0)
+
+The Rich Editor shows what differs from Git in the left margin: a solid bar for
+added content, a striped bar for modified content, and a triangle where content
+was deleted. The markers are in an `aria-hidden` layer outside the editable DOM.
+They never change the document, its layout, undo history, or dirty state, and
+they are not shown in Preview, HTML/PDF export, or the native preview.
+
+The comparison is the one VS Code's text editor uses: the current document,
+including unsaved edits, against the Git index. Staging a file therefore clears
+its markers. `src/extension/gitBaseline.ts` reads the staged content through the
+built-in Git extension API and never starts Git itself. There are no markers when
+Git is disabled, and none for files that are untracked, outside a repository, in a
+merge conflict, or not on a `file` URI. Markers also follow VS Code's
+`scm.diffDecorations` setting and appear only for `all` and `gutter`.
+
+`src/core/sourceChanges.ts` compares lines, ignoring line-ending differences, and
+places each change on the smallest block with its own source lines: paragraphs
+inside list items and quotes, table rows, and otherwise the whole top-level
+block, including code, Mermaid, Alerts, and Details. A change that is only in
+source that is not displayed (reference or footnote definitions, a table
+delimiter row, or blank lines) is shown on the block before it. Adjacent changed
+and added lines count as one modification, as in VS Code. A comparison that
+exceeds the diff budget marks the whole differing region.
+
+The comparison runs 250 ms after the last edit and waits for an IME composition
+to finish; until then the markers stay with their blocks. Clicking a marker,
+moving between changes, and reverting or staging from the editor are outside
+this issue.
+
+Unit tests cover the line mapping, including edits throughout the five AGENTS
+fixtures, the Git extension lifecycle, and editor state.
+`npm run test:browser:git-changes` checks placement, typing, wrapping, and the
+five fixtures, and the Extension Host suite uses a real repository. Check marker
+visibility in high-contrast themes and with a real OS IME manually before a
+release (M9 and M13 in the release checklist).
+
 ## Issue #141 Mermaid templates and live preview (0.8.0)
 
 In GitHub/GitLab profiles, an unselected Mermaid insertion opens a grouped

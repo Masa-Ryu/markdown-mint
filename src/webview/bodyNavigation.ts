@@ -674,28 +674,35 @@ export class BodyNavigation {
    * Chromium can move the DOM selection around a non-editable block to the
    * start of the document right after it is set. ProseMirror only repairs this
    * shortly after focus, so restore it before ProseMirror reads the change.
+   * The reset can follow the event for the intended selection, so keep listening.
    */
   private keepNodeSelection(selection: NodeSelection): void {
     const { view } = this;
-    const selectedAt = performance.now();
-    view.dom.ownerDocument.addEventListener(
+    const { ownerDocument } = view.dom;
+    const reset = new AbortController();
+    const { signal } = reset;
+    const stop = (): void => reset.abort();
+    setTimeout(stop, SELECTION_RESET_MS);
+    // The next input can move to the start of the document on purpose.
+    for (const type of ["pointerdown", "mousedown", "keydown"])
+      ownerDocument.addEventListener(type, stop, { capture: true, signal });
+    ownerDocument.addEventListener(
       "selectionchange",
       () => {
         if (
           view.isDestroyed ||
-          performance.now() - selectedAt > SELECTION_RESET_MS ||
           !view.hasFocus() ||
           !view.state.selection.eq(selection)
         )
           return;
-        const current = view.dom.ownerDocument.getSelection();
+        const current = ownerDocument.getSelection();
         if (!current?.isCollapsed || !current.anchorNode) return;
         if (!view.dom.contains(current.anchorNode)) return;
         const start = Selection.atStart(view.state.doc).from;
         if (view.posAtDOM(current.anchorNode, current.anchorOffset) === start)
           view.focus();
       },
-      { capture: true, once: true },
+      { capture: true, signal },
     );
   }
 }

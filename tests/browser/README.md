@@ -82,6 +82,11 @@ be compared at the same viewport and font settings.
 The native fixture supplies a small dark-theme variable sheet because a standalone
 browser tab does not receive VS Code's injected `--vscode-*` theme variables.
 
+## Git change marker suite
+
+Run `npm run test:browser:git-changes` for the Git change markers: placement,
+typing, wrapping, Preview, and the five profile fixtures.
+
 ## Copilot prose suggestion suite
 
 Run `npm run test:browser:ai` for real Chromium keyboard/clipboard and theme

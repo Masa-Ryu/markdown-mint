@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { deflateSync } from "node:zlib";
 import * as vscode from "vscode";
 import { reportBenchmark } from "../../../scripts/quality/benchmark-report.mjs";
+import { GitBaselineHost } from "../../../src/extension/gitBaseline";
 import { saveImageImport } from "../../../src/extension/imageImport";
 import {
   MAX_IMAGE_IMPORT_BYTES,
@@ -124,6 +125,7 @@ export async function run(): Promise<void> {
     await runWorkspaceFileSearchHostBenchmark(filePath);
   await runRequiredMarkdownFixtureAcceptance(api);
   await runLargeImageImportAcceptance(fileUri);
+  await runGitBaselineAcceptance(filePath);
   const aiUri = vscode.Uri.file(
     path.join(path.dirname(filePath), "ai-suggestions.md"),
   );
@@ -520,6 +522,69 @@ export async function run(): Promise<void> {
     vscode.ConfigurationTarget.Workspace,
   );
   await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+}
+
+/** Follow a real repository through the built-in Git extension. */
+async function runGitBaselineAcceptance(testFile: string): Promise<void> {
+  const root = path.join(path.dirname(testFile), "git-baseline");
+  await mkdir(root, { recursive: true });
+  const git = (...args: string[]): void => {
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Markdown Mint",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "core.autocrlf=false",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { cwd: root, stdio: "pipe", timeout: 30_000 },
+    );
+  };
+  const note = vscode.Uri.file(path.join(root, "メモ.md"));
+  const untracked = vscode.Uri.file(path.join(root, "untracked.md"));
+  git("init");
+  await writeFile(note.fsPath, "# 最初\n", "utf8");
+  await writeFile(untracked.fsPath, "# New\n", "utf8");
+  git("add", "--", note.fsPath);
+  git("commit", "-m", "Add note");
+  await writeFile(note.fsPath, "# 変更\n", "utf8");
+
+  const extension = vscode.extensions.getExtension("vscode.git");
+  assert.ok(extension, "the built-in Git extension is available");
+  const api = (await extension.activate()).getAPI(1);
+  const baselines = new GitBaselineHost(() => undefined);
+  try {
+    baselines.track(note);
+    baselines.track(untracked);
+    const repository = await api.openRepository(vscode.Uri.file(root));
+    assert.ok(repository, "the Git extension opened the test repository");
+    await waitFor(
+      () => baselines.baseline(note) === "# 最初\n",
+      "the committed content as the Git baseline",
+    );
+    assert.equal(baselines.baseline(untracked), undefined);
+
+    git("add", "--", note.fsPath);
+    await repository.status();
+    await waitFor(
+      () => baselines.baseline(note) === "# 変更\n",
+      "the staged content as the Git baseline",
+    );
+
+    git("rm", "--cached", "--force", "--", note.fsPath);
+    await repository.status();
+    await waitFor(
+      () => baselines.baseline(note) === undefined,
+      "no Git baseline after the file leaves the index",
+    );
+  } finally {
+    baselines.dispose();
+  }
 }
 
 async function runLargeImageImportAcceptance(

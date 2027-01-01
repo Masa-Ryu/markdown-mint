@@ -53,6 +53,7 @@ import {
 } from "./export/browserDiscovery";
 import { renderPdf } from "./export/pdfExport";
 import { classifyLinkNavigation } from "./linkNavigation";
+import { GitBaselineHost } from "./gitBaseline";
 import { WorkspaceFileSearchHost } from "./workspaceFileSearch";
 import {
   AiSuggestionsHost,
@@ -339,6 +340,7 @@ export class MarkdownMintEditorProvider
   private readonly output: vscode.OutputChannel;
   private readonly workspaceFileSearch = new WorkspaceFileSearchHost();
   private readonly aiSuggestions: AiSuggestionsHost;
+  private readonly gitBaselines: GitBaselineHost;
   private pdfExportQueue: Promise<void> = Promise.resolve();
   private lastDocumentUri: vscode.Uri | undefined;
 
@@ -350,7 +352,15 @@ export class MarkdownMintEditorProvider
       aiEnvironment ?? createAiSuggestionsEnvironment(context),
     );
     this.output = vscode.window.createOutputChannel("Markdown Mint");
-    this.subscriptions.push(this.workspaceFileSearch, this.aiSuggestions);
+    this.gitBaselines = new GitBaselineHost((uri) => {
+      const state = this.states.get(documentKey(uri));
+      for (const session of state?.panels ?? []) this.sendGitBaseline(session);
+    });
+    this.subscriptions.push(
+      this.workspaceFileSearch,
+      this.aiSuggestions,
+      this.gitBaselines,
+    );
     if (typeof vscode.workspace.onDidGrantWorkspaceTrust === "function")
       this.subscriptions.push(
         vscode.workspace.onDidGrantWorkspaceTrust(() =>
@@ -625,6 +635,8 @@ export class MarkdownMintEditorProvider
     };
     state.panels.add(session);
     this.sessions.set(panel, session);
+    if (mode === "editor")
+      session.disposables.push(this.gitBaselines.track(document.uri));
     if (mode === "editor")
       this.aiSuggestions.registerSession({
         id: session.aiSessionId,
@@ -995,6 +1007,7 @@ export class MarkdownMintEditorProvider
         case "ready":
           session.ready = true;
           this.sendDocumentIfVisible(session, "initial");
+          this.sendGitBaseline(session);
           this.aiSuggestions.publishState(session.aiSessionId);
           void this.aiSuggestions.sessionActivated(session.aiSessionId);
           this.updateAiCommandContext();
@@ -2517,6 +2530,16 @@ export class MarkdownMintEditorProvider
       currentVersion: session.state.document.version,
     };
     this.post(session, rejection);
+  }
+
+  private sendGitBaseline(session: PanelSession): void {
+    if (!session.ready || session.mode !== "editor") return;
+    const markdown = this.gitBaselines.baseline(session.state.uri);
+    this.post(session, {
+      protocolVersion: PROTOCOL_VERSION,
+      type: "git-baseline",
+      ...(markdown === undefined ? {} : { markdown }),
+    });
   }
 
   private post(session: PanelSession, message: HostMessage): void {

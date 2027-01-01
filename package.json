@@ -2,7 +2,7 @@
   "name": "markdown-mint",
   "displayName": "Markdown Mint — Visual Markdown Editor",
   "description": "A visual WYSIWYG Markdown editor for VS Code with powerful table editing, GitHub/GitLab Markdown, Mermaid, math, and source editing.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "publisher": "masa-ryu",
   "icon": "assets/icon/icon.png",
   "license": "MIT",
@@ -207,6 +207,7 @@
     "test:browser:mermaid": "npm run build:webview && node tests/browser/mermaid-templates.test.mjs",
     "test:browser:html-export": "npm run build && node tests/browser/html-export.test.mjs",
     "test:browser:pdf-export": "npm run build && node tests/browser/pdf-export.test.mjs",
+    "test:browser:git-changes": "npm run build:webview && node tests/browser/git-changes.test.mjs",
     "test:browser:ai": "npm run build:webview && node tests/browser/ai-suggestions.test.mjs"
   },
   "dependencies": {

@@ -1054,6 +1054,7 @@ const pdfMocks = vi.hoisted(() => {
 vi.mock("vscode", () => ({
   ...vscode,
   lm: undefined,
+  extensions: { getExtension: () => undefined },
   CancellationTokenSource: undefined,
 }));
 vi.mock("../../src/extension/export/browserDiscovery", () => ({
