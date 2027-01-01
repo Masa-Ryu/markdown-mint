@@ -46,6 +46,8 @@ Markdown Mint, günlük kullanımda Markdown belgeleriyle çalışmak için ek a
 
 ✅**Shift** tuşunu basılı tutarak Finder, Windows Dosya Gezgini veya VS Code Gezgini’nden sürüklediğiniz görselleri belgenize ekleyin.
 
+✅Ekran görüntüsünü veya kopyaladığınız bir görseli doğrudan panodan yapıştırın. Görsel, belgenizin yanındaki `images` klasörüne kaydedilir.
+
 ✅Otomatik öneriler ve arama ile görsel başvurularını, URL'leri ve dahili bağlantıları hızla oluşturun.
 
 ✅Geçerli belgeyi bağımsız HTML veya A4 PDF olarak dışa aktarın. PDF dışa aktarma, yüklü bir Chrome, Edge veya Chromium kullanır.

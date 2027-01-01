@@ -227,7 +227,7 @@ async function testFixtures(page) {
       name,
     );
     await setBaseline(page, "");
-    const unmarked = await page.evaluate(() => {
+    const findUnmarked = () => {
       const bars = [...document.querySelectorAll(".mm-git-change")].map((bar) =>
         bar.getBoundingClientRect(),
       );
@@ -247,7 +247,13 @@ async function testFixtures(page) {
             !bars.some((bar) => bar.top < box.bottom && bar.bottom > box.top),
         )
         .map(({ name: element, text }) => `${element} ${text}`);
-    });
+    };
+    // Images and diagrams are still loading; wait until the layout is stable.
+    let unmarked = await page.evaluate(findUnmarked);
+    for (let attempt = 0; unmarked.length > 0 && attempt < 50; attempt += 1) {
+      await page.waitForTimeout(100);
+      unmarked = await page.evaluate(findUnmarked);
+    }
     assert.deepEqual(unmarked, [], `${name} is marked as new throughout`);
   }
 }

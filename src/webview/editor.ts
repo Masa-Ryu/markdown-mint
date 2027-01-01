@@ -181,6 +181,7 @@ import {
   tableSelectionMatrix,
 } from "./tableClipboard";
 import {
+  clipboardImageFiles,
   ImageImportController,
   type ImageImportControllerOptions,
 } from "./imageImport";
@@ -13043,17 +13044,26 @@ export class MarkdownEditorApp {
   private handlePaste(view: EditorView, event: ClipboardEvent): boolean {
     if (!event.clipboardData) return false;
     const selection = view.state.selection;
-    if (
-      isTextOrientedPasteTarget(event.target) ||
-      isTextOrientedPasteSelection(selection)
-    )
-      return false;
+    if (isTextOrientedPasteTarget(event.target)) return false;
 
     const payload = {
       internal: readClipboardData(event.clipboardData, TABLE_CLIPBOARD_MIME),
       text: readClipboardData(event.clipboardData, "text/plain"),
       html: readClipboardData(event.clipboardData, "text/html"),
     };
+    const images =
+      payload.internal || hasClipboardTableMarkup(payload.html)
+        ? []
+        : clipboardImageFiles(event.clipboardData, payload.text, payload.html);
+    if (images.length > 0) {
+      event.preventDefault();
+      if (selection instanceof BlockBoundarySelection)
+        this.materializeBoundary(selection.head);
+      this.imageImport.handlePaste(view, images);
+      return true;
+    }
+    if (isTextOrientedPasteSelection(selection)) return false;
+
     const context = tableContext(selection);
     if (!context) {
       const detected = detectSpreadsheetPaste(payload);

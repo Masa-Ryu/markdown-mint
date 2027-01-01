@@ -63,7 +63,8 @@ export class GitChangesController {
     panel.append(this.layer);
     const Observer = ownerDocument.defaultView?.ResizeObserver;
     if (Observer)
-      this.resizeObserver = new Observer(() => this.requestLayout());
+      // This runs after layout and before paint, so markers never lag a frame.
+      this.resizeObserver = new Observer(() => this.layout());
     this.plugin = new Plugin<readonly GitChangeMark[]>({
       key: gitChangesKey,
       state: {

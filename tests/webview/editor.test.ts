@@ -102,10 +102,12 @@ function dispatchPaste(
   app: ReturnType<typeof makeApp>["app"],
   data: Record<string, string>,
   target: EventTarget = app.view.dom,
+  files: readonly File[] = [],
 ): Event {
   const event = new Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", {
     value: {
+      files,
       getData: (kind: string) => data[kind] ?? "",
       setData: () => undefined,
     },
@@ -3136,6 +3138,215 @@ describe("rich editor rendering", () => {
       ),
     ).toBe(true);
     app.destroy();
+  });
+
+  describe("clipboard image paste", () => {
+    const screenshot = () => imageFile("image.png");
+    const pasteImages = async (
+      app: ReturnType<typeof makeApp>["app"],
+      files: readonly File[] = [screenshot()],
+      data: Record<string, string> = {},
+    ) => {
+      const event = dispatchPaste(app, data, app.view.dom, files);
+      await flush();
+      return event;
+    };
+    const requests = (messages: unknown[]) =>
+      messages.filter(
+        (message: any) => message.type === "image-import",
+      ) as any[];
+    const finish = (request: any, path?: string) =>
+      receiveHostMessage({
+        protocolVersion: PROTOCOL_VERSION,
+        type: "image-import-result",
+        requestId: request.requestId,
+        success: path !== undefined,
+        ...(path === undefined
+          ? { message: "disk full" }
+          : { relativePath: path }),
+      });
+    const select = (
+      app: ReturnType<typeof makeApp>["app"],
+      from: number,
+      to = from,
+    ) =>
+      app.view.dispatch(
+        app.view.state.tr.setSelection(
+          TextSelection.create(app.view.state.doc, from, to),
+        ),
+      );
+    const errors = (messages: unknown[]) =>
+      messages
+        .filter((message: any) => message.type === "notify")
+        .map((message: any) => message.message);
+
+    it.each(["commonmark", "github", "gitlab"] as const)(
+      "names a screenshot by date and inserts it at the caret in %s",
+      async (profile) => {
+        const { app, root, messages } = makeApp(
+          "before after",
+          undefined,
+          false,
+          undefined,
+          profile,
+        );
+        select(app, 7);
+        const event = await pasteImages(app);
+
+        expect(event.defaultPrevented).toBe(true);
+        const [request] = requests(messages);
+        expect(request).toMatchObject({
+          mimeType: "image/png",
+          base64: "AA==",
+        });
+        expect(request.fileName).toMatch(/^image-\d{8}-\d{6}\.png$/);
+        expect(root.querySelector(".mm-image-importing")).not.toBeNull();
+        expect(lastEditMarkdown(messages)).toBe("");
+
+        finish(request, `./images/${request.fileName}`);
+        expect(root.querySelector(".mm-image-importing")).toBeNull();
+        expect(lastEditMarkdown(messages)).toBe(
+          `before![image](./images/${request.fileName}) after`,
+        );
+        app.destroy();
+      },
+    );
+
+    it("keeps the name of an image file copied in a file manager", async () => {
+      const { app, messages } = makeApp("text");
+      await pasteImages(app, [imageFile("architecture.png")], {
+        "text/plain": "/home/me/architecture.png",
+      });
+      expect(requests(messages)[0].fileName).toBe("architecture.png");
+      app.destroy();
+    });
+
+    it("saves an image copied from a web page instead of linking to it", async () => {
+      const { app, messages } = makeApp("text");
+      await pasteImages(app, [screenshot()], {
+        "text/html": '<meta charset="utf-8"><img src="https://example.test/a">',
+      });
+      expect(requests(messages)).toHaveLength(1);
+      app.destroy();
+    });
+
+    it("prefers spreadsheet cells and prose over their picture", async () => {
+      const table = makeApp("");
+      await pasteImages(table.app, [screenshot()], {
+        "text/plain": "A\tB\n1\t2",
+        "text/html":
+          "<table><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table>",
+      });
+      expect(requests(table.messages)).toHaveLength(0);
+      expect(table.app.view.state.doc.firstChild?.type.name).toBe("table");
+      table.app.destroy();
+
+      for (const data of [
+        { "text/plain": "one cell\r\n" },
+        { "text/html": "<p>prose</p>" },
+      ]) {
+        const prose = makeApp("text");
+        await pasteImages(prose.app, [screenshot()], data);
+        expect(requests(prose.messages)).toHaveLength(0);
+        prose.app.destroy();
+      }
+    });
+
+    it("leaves unsupported files to the existing paste handling", async () => {
+      const { app, messages } = makeApp("text");
+      await pasteImages(app, [
+        imageFile("scan.tiff", "image/tiff"),
+        imageFile("notes.txt", "text/plain"),
+      ]);
+      expect(requests(messages)).toHaveLength(0);
+      app.destroy();
+    });
+
+    it("replaces the selection only after the image is saved", async () => {
+      const { app, messages } = makeApp("one two three");
+      select(app, 5, 8);
+      await pasteImages(app);
+      finish(requests(messages)[0]);
+      expect(app.view.state.doc.textContent).toBe("one two three");
+      expect(errors(messages)).toContain("disk full");
+
+      await pasteImages(app, [screenshot(), imageFile("b.png")]);
+      const [, first, second] = requests(messages);
+      finish(first, "./images/a.png");
+      finish(second, "./images/b.png");
+      expect(serializeMarkdown(app.view.state.doc)).toBe(
+        "one ![image](./images/a.png)![b](./images/b.png) three",
+      );
+      app.destroy();
+    });
+
+    it("keeps text typed while the image is being saved", async () => {
+      const { app, messages } = makeApp("one two");
+      select(app, 5);
+      await pasteImages(app);
+      app.view.dispatch(app.view.state.tr.insertText("new "));
+      finish(requests(messages)[0], "./images/a.png");
+      expect(serializeMarkdown(app.view.state.doc)).toBe(
+        "one ![image](./images/a.png)new two",
+      );
+      expect(app.view.state.selection.from).toBe(10);
+
+      select(app, 1, 4);
+      await pasteImages(app);
+      app.view.dispatch(app.view.state.tr.insertText("typed"));
+      finish(requests(messages)[1], "./images/b.png");
+      expect(serializeMarkdown(app.view.state.doc)).toBe(
+        "![image](./images/b.png)typed ![image](./images/a.png)new two",
+      );
+      app.destroy();
+    });
+
+    it("pastes into an empty document and at a block boundary", async () => {
+      const empty = makeApp("");
+      await pasteImages(empty.app);
+      finish(requests(empty.messages)[0], "./images/a.png");
+      expect(lastEditMarkdown(empty.messages)).toContain(
+        "![image](./images/a.png)",
+      );
+      empty.app.destroy();
+
+      const { app, messages } = makeApp("```ts\na\n```\n\n```ts\nb\n```");
+      const boundary = app.view.state.doc.firstChild!.nodeSize;
+      app.view.dispatch(
+        app.view.state.tr.setSelection(
+          new BlockBoundarySelection(app.view.state.doc.resolve(boundary)),
+        ),
+      );
+      await pasteImages(app);
+      finish(requests(messages)[0], "./images/a.png");
+      expect(serializeMarkdown(app.view.state.doc)).toBe(
+        "```ts\na\n```\n\n![image](./images/a.png)\n\n```ts\nb\n```",
+      );
+      app.destroy();
+    });
+
+    it("pastes into a table cell and refuses a code block", async () => {
+      const table = makeApp("| A | B |\n| --- | --- |\n| x | y |");
+      selectTableCellText(
+        table.app,
+        table.root.querySelector(".ProseMirror td")!,
+        1,
+      );
+      await pasteImages(table.app);
+      finish(requests(table.messages)[0], "./images/a.png");
+      expect(lastEditMarkdown(table.messages)).toContain(
+        "x![image](./images/a.png)",
+      );
+      table.app.destroy();
+
+      const code = makeApp("```ts\nvalue\n```");
+      select(code.app, 2);
+      const event = await pasteImages(code.app);
+      expect(event.defaultPrevented).toBe(true);
+      expect(requests(code.messages)).toHaveLength(0);
+      expect(errors(code.messages).join()).toContain("cannot be pasted here");
+      code.app.destroy();
+    });
   });
 
   it("resolves relative image URLs for display without changing Markdown attrs", async () => {

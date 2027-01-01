@@ -46,6 +46,8 @@ Markdown Mint propose aussi des outils pour travailler sur des documents Markdow
 
 ✅Insérez des images en les faisant glisser depuis le Finder, l’Explorateur Windows ou l’Explorateur de VS Code tout en maintenant la touche **Maj** enfoncée.
 
+✅Collez une capture d’écran ou une image copiée directement depuis le presse-papiers. Elle est enregistrée dans un dossier `images` à côté de votre document.
+
 ✅Créez rapidement des références d'images, des URL et des liens internes grâce aux suggestions automatiques et à la recherche.
 
 ✅Exportez le document actuel en HTML autonome ou en PDF A4. L’export PDF utilise une installation existante de Chrome, Edge ou Chromium.

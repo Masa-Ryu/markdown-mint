@@ -46,6 +46,8 @@ Markdown Mint enthält zusätzliche Werkzeuge für die Arbeit mit Markdown-Dokum
 
 ✅Füge Bilder ein, indem du sie bei gedrückter **Umschalttaste** aus dem Finder, dem Windows-Explorer oder dem VS Code-Explorer in dein Dokument ziehst.
 
+✅Füge Screenshots oder kopierte Bilder direkt aus der Zwischenablage ein. Sie werden im Ordner `images` neben deinem Dokument gespeichert.
+
 ✅Erstelle mithilfe automatischer Vorschläge und der Suche schnell Bildreferenzen, URLs und interne Links.
 
 ✅Exportiere das aktuelle Dokument als eigenständiges HTML oder A4-PDF. Für den PDF-Export wird ein installierter Chrome-, Edge- oder Chromium-Browser verwendet.

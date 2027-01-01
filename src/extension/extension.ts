@@ -64,6 +64,11 @@ import {
 
 export const VIEW_TYPE = MARKDOWN_MINT_VIEW_TYPE;
 export const PREVIEW_VIEW_TYPE = "markdownMint.preview";
+/**
+ * How long to wait for a VS Code save that is already running. VS Code reports
+ * its own errors immediately; this only delays Markdown Mint's notification.
+ */
+const RUNNING_SAVE_TIMEOUT_MS = 10_000;
 const nativePatchInstalled = new WeakSet<object>();
 const nativeSourceKey = Symbol("markdown-mint-source");
 
@@ -102,6 +107,12 @@ interface PendingEdit {
   readonly intermediateMarkdown?: string;
   readonly action: EditAction;
   readonly session?: PanelSession;
+}
+
+interface SaveWaiter {
+  readonly key: string;
+  readonly settle: (saved: boolean) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
 }
 
 interface PendingCommand {
@@ -323,6 +334,7 @@ export class MarkdownMintEditorProvider
 {
   private readonly states = new Map<string, DocumentState>();
   private readonly sessions = new Map<vscode.WebviewPanel, PanelSession>();
+  private readonly saveWaiters = new Set<SaveWaiter>();
   private readonly previewPanels = new Map<string, vscode.WebviewPanel>();
   private readonly subscriptions: vscode.Disposable[] = [];
   private readonly output: vscode.OutputChannel;
@@ -373,11 +385,18 @@ export class MarkdownMintEditorProvider
       vscode.workspace.onWillSaveTextDocument((event) =>
         this.onWillSave(event),
       ),
+      vscode.workspace.onDidSaveTextDocument((document) => {
+        const key = documentKey(document.uri);
+        for (const waiter of [...this.saveWaiters])
+          if (waiter.key === key) waiter.settle(true);
+      }),
     );
   }
 
   public dispose(): void {
     for (const disposable of this.subscriptions.splice(0)) disposable.dispose();
+    for (const waiter of this.saveWaiters) clearTimeout(waiter.timer);
+    this.saveWaiters.clear();
     for (const session of this.sessions.values()) {
       for (const disposable of session.disposables.splice(0))
         disposable.dispose();
@@ -1774,6 +1793,52 @@ export class MarkdownMintEditorProvider
       );
     }
 
+    if (!saved && failure === undefined && document.isDirty) {
+      // VS Code also handles the forwarded Cmd/Ctrl+S. While that save runs
+      // its participants, TextDocument.save() is refused with `false` even
+      // though the running save goes on to write this version. Wait for it
+      // outside the document queue so edits keep synchronizing.
+      void this.waitForSave(documentKey(document.uri))
+        .then((completed) =>
+          this.enqueue(state, () =>
+            // A document that became clean has nothing left to save.
+            this.finishSave(session, message, completed || !document.isDirty),
+          ),
+        )
+        .catch((error: unknown) =>
+          this.handleMessageFailure(session, message, error),
+        );
+      return;
+    }
+    await this.finishSave(session, message, saved, failure);
+  }
+
+  /** Resolves true when VS Code saves the document, or false on timeout. */
+  private waitForSave(key: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const settle = (saved: boolean): void => {
+        clearTimeout(waiter.timer);
+        this.saveWaiters.delete(waiter);
+        resolve(saved);
+      };
+      const waiter: SaveWaiter = {
+        key,
+        settle,
+        timer: setTimeout(() => settle(false), RUNNING_SAVE_TIMEOUT_MS),
+      };
+      this.saveWaiters.add(waiter);
+    });
+  }
+
+  private async finishSave(
+    session: PanelSession,
+    message: SaveMessage,
+    saved: boolean,
+    failure?: string,
+  ): Promise<void> {
+    const state = session.state;
+    // The panel may have closed while another save was running.
+    if (!state.panels.has(session)) return;
     const latest = await this.currentDocument(state);
     if (!saved) {
       const messageText =
