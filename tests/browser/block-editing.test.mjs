@@ -3894,9 +3894,13 @@ async function testRenderedTraversal(page) {
   const before = await saved(page);
   await caret(page, `${rich} > p:first-child`, -1);
   const kinds = [];
+  // ProseMirror repairs a selection reset by Chromium for 200 ms after focus,
+  // which hides a caret that jumps to the start of the document.
+  await page.waitForTimeout(250);
   const expectedTargets = ["details", "math-block", "protected-fence"];
   for (const [index, expectedKind] of expectedTargets.entries()) {
     await page.keyboard.press("ArrowRight");
+    await settle(page);
     const entered = await selection(page);
     kinds.push(entered.nodeKind ?? entered.parent);
     assert.equal(
@@ -3939,6 +3943,7 @@ async function testRenderedTraversal(page) {
     "details",
   ].entries()) {
     await page.keyboard.press("ArrowLeft");
+    await settle(page);
     const entered = await selection(page);
     assert.equal(entered.kind, "NodeSelection");
     assert.equal(entered.nodeKind, expectedKind);

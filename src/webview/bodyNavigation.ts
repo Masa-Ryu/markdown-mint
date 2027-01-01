@@ -199,6 +199,8 @@ function caretOnRow(
   return best;
 }
 
+const SELECTION_RESET_MS = 500;
+
 export class BodyNavigation {
   private goalX: number | undefined;
   private readonly resetGoal = (): void => {
@@ -664,6 +666,36 @@ export class BodyNavigation {
       .setMeta("addToHistory", false);
     this.view.dispatch(transaction.scrollIntoView());
     this.view.focus();
+    if (selection instanceof NodeSelection) this.keepNodeSelection(selection);
     return "moved";
+  }
+
+  /**
+   * Chromium can move the DOM selection around a non-editable block to the
+   * start of the document right after it is set. ProseMirror only repairs this
+   * shortly after focus, so restore it before ProseMirror reads the change.
+   */
+  private keepNodeSelection(selection: NodeSelection): void {
+    const { view } = this;
+    const selectedAt = performance.now();
+    view.dom.ownerDocument.addEventListener(
+      "selectionchange",
+      () => {
+        if (
+          view.isDestroyed ||
+          performance.now() - selectedAt > SELECTION_RESET_MS ||
+          !view.hasFocus() ||
+          !view.state.selection.eq(selection)
+        )
+          return;
+        const current = view.dom.ownerDocument.getSelection();
+        if (!current?.isCollapsed || !current.anchorNode) return;
+        if (!view.dom.contains(current.anchorNode)) return;
+        const start = Selection.atStart(view.state.doc).from;
+        if (view.posAtDOM(current.anchorNode, current.anchorOffset) === start)
+          view.focus();
+      },
+      { capture: true, once: true },
+    );
   }
 }

@@ -2302,6 +2302,11 @@ This invariant is covered by the unit and Chromium block-navigation
 regressions, including the five required Markdown fixtures on Rich, dedicated
 Preview, and native-preview surfaces.
 
+Chromium can move the DOM selection around a non-editable block to the start of
+the document just after arrow navigation selects it. The first selection change
+after such a move is checked, and the block selection is restored before
+ProseMirror reads the reset as a caret move.
+
 ## Current top-level block-gap insertion invariant
 
 Navigation and insertion remain separate. Hovering the visual gap between
