@@ -90,7 +90,7 @@ describe("inline mark serialization", () => {
       schema.text(" a ", [strong, code]),
       schema.text(" after."),
     );
-    const whitespaceSource = "Before **`  a  `** after\\.";
+    const whitespaceSource = "Before **`  a  `** after.";
     expectExactRoundTrip(whitespaceDocument, whitespaceSource);
     const whitespaceReparsed = parseMarkdown(whitespaceSource).doc.firstChild!;
     expect(whitespaceReparsed.child(1).text).toBe(" a ");
@@ -103,7 +103,7 @@ describe("inline mark serialization", () => {
       schema.text("  a`b  ", [strong, code]),
       schema.text(" after."),
     );
-    const expectedSource = "Before **``   a`b   ``** after\\.";
+    const expectedSource = "Before **``   a`b   ``** after.";
 
     expectExactRoundTrip(document, expectedSource);
     const reparsed = parseMarkdown(expectedSource).doc.firstChild!;

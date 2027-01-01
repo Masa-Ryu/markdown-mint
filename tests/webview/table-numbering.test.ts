@@ -163,7 +163,7 @@ describe("table numbering mode", () => {
     const markdown = serializeMarkdown(state.doc);
     const reopened = parseMarkdown(markdown).doc;
     const reopenedState = selectText(stateOf(reopened), "Alpha");
-    expect(markdown).toContain("| \\# | Name | Value |");
+    expect(markdown).toContain("| # | Name | Value |");
     expect(isNumberedTable(reopened.firstChild!)).toBe(true);
     expect(isTableNumbered(reopenedState)).toBe(true);
     expect(isNumberedTable(reopenedState.doc.firstChild!)).toBe(

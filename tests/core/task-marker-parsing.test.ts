@@ -58,7 +58,7 @@ describe("task marker parsing", () => {
 
       const edited = replaceText(snapshot.doc, "literal", "changed");
       const serialized = serializeMarkdown(edited, snapshot);
-      expect(serialized).toContain("\\[x\\] changed text, not a task");
+      expect(serialized).toContain("\\[x] changed text, not a task");
       expect(
         listItems(reparse(serialized, profile)).map(
           (item) => item.attrs.checked,

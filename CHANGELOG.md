@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.10
+
+- Stop adding a backslash to every symbol in an edited block. Text such as
+  `Version 1.2` or `snake_case` is saved as written, and only characters that
+  would otherwise become Markdown syntax are escaped.
+- Show and keep everything after a list nested about fifty or more levels deep.
+  The rest of the document was hidden and could be deleted by editing that
+  list. Levels beyond the limit are shown as Markdown source.
+
 ## 0.9.9
 
 - Measure unit test coverage with floors for the code that preserves Markdown,
